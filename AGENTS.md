@@ -1,65 +1,92 @@
-# 项目上下文
+# AGENTS.md
 
-### 版本技术栈
+## 项目概览
+
+简历工坊 - AI 驱动的简历生成与优化工具。用户通过表单输入基本信息、教育经历、工作经历、项目经历和技能特长，AI 自动提取亮点并优化内容，支持实时预览和一键导出 PDF。
+
+## 版本技术栈
 
 - **Framework**: Next.js 16 (App Router)
 - **Core**: React 19
 - **Language**: TypeScript 5
 - **UI 组件**: shadcn/ui (基于 Radix UI)
 - **Styling**: Tailwind CSS 4
+- **AI**: coze-coding-dev-sdk (LLM 流式调用)
+- **PDF**: html2canvas-pro + jspdf
 
 ## 目录结构
 
 ```
-├── public/                 # 静态资源
-├── scripts/                # 构建与启动脚本
-│   ├── build.sh            # 构建脚本
-│   ├── dev.sh              # 开发环境启动脚本
-│   ├── prepare.sh          # 预处理脚本
-│   └── start.sh            # 生产环境启动脚本
 ├── src/
-│   ├── app/                # 页面路由与布局
-│   ├── components/ui/      # Shadcn UI 组件库
-│   ├── hooks/              # 自定义 Hooks
-│   ├── lib/                # 工具库
-│   │   └── utils.ts        # 通用工具函数 (cn)
-│   └── server.ts           # 自定义服务端入口
-├── next.config.ts          # Next.js 配置
-├── package.json            # 项目依赖管理
-└── tsconfig.json           # TypeScript 配置
+│   ├── app/
+│   │   ├── api/optimize/route.ts   # AI 简历优化 API (SSE 流式)
+│   │   ├── globals.css             # 全局样式
+│   │   ├── layout.tsx              # 根布局
+│   │   └── page.tsx                # 主页面 (客户端组件)
+│   ├── components/
+│   │   ├── resume/
+│   │   │   ├── BasicInfoForm.tsx    # 基本信息表单
+│   │   │   ├── EducationForm.tsx    # 教育经历表单
+│   │   │   ├── WorkExperienceForm.tsx # 工作经历表单
+│   │   │   ├── ProjectForm.tsx      # 项目经历表单
+│   │   │   ├── SkillsForm.tsx       # 技能特长表单
+│   │   │   └── ResumePreview.tsx    # 简历实时预览
+│   │   └── ui/                      # shadcn/ui 组件库
+│   ├── types/
+│   │   └── resume.ts               # 简历数据类型定义
+│   ├── hooks/
+│   └── lib/
+│       └── utils.ts                 # 通用工具函数
 ```
 
-- 项目文件（如 app 目录、pages 目录、components 等）默认初始化到 `src/` 目录下。
+## 核心数据流
 
-## 包管理规范
+1. **状态管理**: `page.tsx` 使用 `useState<ResumeData>` 管理所有简历数据
+2. **表单 → 状态**: 各表单组件通过 `onChange` 回调更新父组件状态
+3. **状态 → 预览**: `ResumePreview` 组件接收 `ResumeData` 实时渲染
+4. **AI 优化**: 通过 `/api/optimize` SSE 接口流式返回优化后的 JSON 数据，合并回状态
+5. **PDF 导出**: 通过 `html2canvas-pro` 捕获预览区域，`jspdf` 生成 PDF
 
-**仅允许使用 pnpm** 作为包管理器，**严禁使用 npm 或 yarn**。
-**常用命令**：
-- 安装依赖：`pnpm add <package>`
-- 安装开发依赖：`pnpm add -D <package>`
-- 安装所有依赖：`pnpm install`
-- 移除依赖：`pnpm remove <package>`
+## API 接口
+
+### POST /api/optimize
+
+AI 简历优化接口，SSE 流式响应。
+
+**请求体**:
+```json
+{
+  "section": "basicInfo|education|workExperience|projects|skills",
+  "data": { /* ResumeData */ }
+}
+```
+
+**响应**: SSE 事件流，最终发送 `{"type":"optimized","data":{...}}` 和 `[DONE]`
 
 ## 开发规范
 
 ### 编码规范
+- TypeScript strict 模式，禁止隐式 any
+- 客户端组件使用 `"use client"` 指令
+- 表单组件均为受控组件，数据由父组件管理
+- LLM SDK 仅在后端 (API Route) 使用，严禁前端直接调用
 
-- 默认按 TypeScript `strict` 心智写代码；优先复用当前作用域已声明的变量、函数、类型和导入，禁止引用未声明标识符或拼错变量名。
-- 禁止隐式 `any` 和 `as any`；函数参数、返回值、解构项、事件对象、`catch` 错误在使用前应有明确类型或先完成类型收窄，并清理未使用的变量和导入。
+### 样式规范
+- 主色: `#2A6F6F` (深青), 强调色: `#D4940A` (琥珀)
+- 背景: `#FAFAF8` (暖白), 边框: `#E8E6E1` (暖灰)
+- 简历预览保持 A4 比例 (`aspect-[210/297]`)
+- 参见 DESIGN.md 获取完整设计规范
 
-### next.config 配置规范
+## 常用命令
 
-- 配置的路径不要写死绝对路径，必须使用 path.resolve(__dirname, ...)、import.meta.dirname 或 process.cwd() 动态拼接。
+- `pnpm ts-check` - TypeScript 类型检查
+- `pnpm lint:build` - ESLint 静态检查
+- `pnpm build` - 生产构建
+- `pnpm dev` - 启动开发环境
 
-### Hydration 问题防范
+## 注意事项
 
-1. 严禁在 JSX 渲染逻辑中直接使用 typeof window、Date.now()、Math.random() 等动态数据。**必须使用 'use client' 并配合 useEffect + useState 确保动态内容仅在客户端挂载后渲染**；同时严禁非法 HTML 嵌套（如 <p> 嵌套 <div>）。
-2. **禁止使用 head 标签**，优先使用 metadata，详见文档：https://nextjs.org/docs/app/api-reference/functions/generate-metadata
-   1. 三方 CSS、字体等资源可在 `globals.css` 中顶部通过 `@import` 引入或使用 next/font
-   2. preload, preconnect, dns-prefetch 通过 ReactDOM 的 preload、preconnect、dns-prefetch 方法引入
-   3. json-ld 可阅读 https://nextjs.org/docs/app/guides/json-ld
-
-## UI 设计与组件规范 (UI & Styling Standards)
-
-- 模板默认预装核心组件库 `shadcn/ui`，位于`src/components/ui/`目录下
-- Next.js 项目**必须默认**采用 shadcn/ui 组件、风格和规范，**除非用户指定用其他的组件和规范。**
+- `coze-coding-dev-sdk` 必须在后端使用，前端不可直接导入
+- PDF 导出依赖 `html2canvas-pro`（非 `html2canvas`），支持更多 CSS 特性
+- AI 优化使用 `doubao-seed-2-0-lite-260215` 模型，平衡效果与成本
+- 简历预览区域必须有 `.resume-paper` 类名，PDF 导出依赖此选择器
