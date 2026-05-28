@@ -148,75 +148,129 @@ export default function Home() {
 
     setExporting(true);
     try {
-      // 1. Save original styles
-      const origWidth = paperEl.style.width;
-      const origHeight = paperEl.style.height;
-      const origPosition = paperEl.style.position;
-      const origLeft = paperEl.style.left;
-      const origTop = paperEl.style.top;
-      const origZIndex = paperEl.style.zIndex;
-      const origOverflow = paperEl.style.overflow;
-      const origTransform = paperEl.style.transform;
-      const origAspectRatio = paperEl.style.aspectRatio;
+      // Create a hidden iframe for printing
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.left = '-9999px';
+      iframe.style.top = '0';
+      iframe.style.width = '210mm';
+      iframe.style.height = '297mm';
+      document.body.appendChild(iframe);
 
-      // 2. Set to exact A4 pixel size for capture
-      // A4 = 210mm x 297mm @ 96dpi = 794px x 1123px
-      paperEl.style.width = '794px';
-      paperEl.style.height = '1123px';
-      paperEl.style.position = 'fixed';
-      paperEl.style.left = '-9999px';
-      paperEl.style.top = '0';
-      paperEl.style.zIndex = '-1';
-      paperEl.style.overflow = 'hidden';
-      paperEl.style.aspectRatio = 'auto';
-
-      // Remove any parent scale transform that distorts the capture
-      const scaleWrapper = paperEl.parentElement;
-      const origParentTransform = scaleWrapper?.style.transform || '';
-      const origParentTransformOrigin = scaleWrapper?.style.transformOrigin || '';
-      if (scaleWrapper) {
-        scaleWrapper.style.transform = 'none';
-        scaleWrapper.style.transformOrigin = 'top left';
+      const doc = iframe.contentDocument || iframe.contentWindow?.document;
+      if (!doc) {
+        document.body.removeChild(iframe);
+        return;
       }
 
-      // Wait for layout to settle
-      await new Promise((r) => setTimeout(r, 300));
-
-      // 3. Capture with html2canvas
-      const canvas = await html2canvas(paperEl, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        backgroundColor: '#FFFFFF',
-        logging: false,
-        width: 794,
-        height: 1123,
-      });
-
-      // 4. Restore original styles
-      paperEl.style.width = origWidth;
-      paperEl.style.height = origHeight;
-      paperEl.style.position = origPosition;
-      paperEl.style.left = origLeft;
-      paperEl.style.top = origTop;
-      paperEl.style.zIndex = origZIndex;
-      paperEl.style.overflow = origOverflow;
-      paperEl.style.transform = origTransform;
-      paperEl.style.aspectRatio = origAspectRatio;
-      if (scaleWrapper) {
-        scaleWrapper.style.transform = origParentTransform;
-        scaleWrapper.style.transformOrigin = origParentTransformOrigin;
+      // Extract all CSS rules from the current page
+      let allCss = '';
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          for (const rule of Array.from(sheet.cssRules)) {
+            allCss += rule.cssText + '\n';
+          }
+        } catch {
+          // Cross-origin stylesheet, skip
+        }
       }
 
-      // 5. Generate PDF
-      const imgData = canvas.toDataURL('image/jpeg', 0.95);
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      const pdfWidth = 210;
-      const pdfHeight = 297;
-      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
-      pdf.save(`${data.basicInfo.name || '简历'}.pdf`);
+      // Clone the resume element and copy computed styles recursively
+      const clone = paperEl.cloneNode(true) as HTMLElement;
+
+      const copyComputedStyles = (orig: Element, copy: Element) => {
+        const computed = window.getComputedStyle(orig);
+        const copyEl = copy as HTMLElement;
+        const propsToCopy = [
+          'display', 'position', 'width', 'height', 'min-width', 'min-height',
+          'max-width', 'max-height', 'top', 'left', 'right', 'bottom',
+          'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+          'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+          'border', 'border-top', 'border-right', 'border-bottom', 'border-left',
+          'border-radius', 'border-top-left-radius', 'border-top-right-radius',
+          'border-bottom-left-radius', 'border-bottom-right-radius',
+          'background', 'background-color', 'background-image', 'background-size',
+          'background-position', 'background-repeat',
+          'color', 'font', 'font-family', 'font-size', 'font-weight', 'font-style',
+          'line-height', 'text-align', 'text-decoration', 'letter-spacing',
+          'flex', 'flex-direction', 'flex-wrap', 'justify-content', 'align-items',
+          'align-content', 'gap', 'row-gap', 'column-gap',
+          'grid', 'grid-template-columns', 'grid-template-rows', 'grid-gap',
+          'overflow', 'overflow-x', 'overflow-y',
+          'box-shadow', 'text-shadow', 'opacity', 'visibility',
+          'transform', 'transform-origin', 'transition',
+          'list-style', 'list-style-type', 'list-style-position',
+        ];
+        for (const prop of propsToCopy) {
+          const value = computed.getPropertyValue(prop);
+          if (value && value !== 'initial' && value !== 'none' && value !== 'auto' && value !== 'normal' && value !== '0px') {
+            copyEl.style.setProperty(prop, value);
+          }
+        }
+        for (let i = 0; i < orig.children.length; i++) {
+          if (copy.children[i]) {
+            copyComputedStyles(orig.children[i], copy.children[i]);
+          }
+        }
+      };
+      copyComputedStyles(paperEl, clone);
+
+      // Force A4 dimensions on the clone
+      clone.style.width = '210mm';
+      clone.style.height = '297mm';
+      clone.style.maxWidth = '210mm';
+      clone.style.maxHeight = '297mm';
+      clone.style.minWidth = '210mm';
+      clone.style.minHeight = '297mm';
+      clone.style.overflow = 'hidden';
+      clone.style.position = 'relative';
+      clone.style.transform = 'none';
+      clone.style.margin = '0';
+
+      doc.open();
+      doc.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="UTF-8">
+          <title>${data.basicInfo.name || '简历'} - 导出</title>
+          <style>
+            @page { size: A4; margin: 0; }
+            * { margin: 0; padding: 0; box-sizing: border-box; }
+            html, body {
+              width: 210mm;
+              height: 297mm;
+              overflow: hidden;
+              background: white;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+              color-adjust: exact !important;
+            }
+            ${allCss}
+          </style>
+        </head>
+        <body>
+          ${clone.outerHTML}
+        </body>
+        </html>
+      `);
+      doc.close();
+
+      // Wait for fonts and images
+      await new Promise((r) => setTimeout(r, 800));
+
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+
+      // Clean up after print dialog closes
+      setTimeout(() => {
+        if (document.body.contains(iframe)) {
+          document.body.removeChild(iframe);
+        }
+      }, 2000);
     } catch (err) {
       console.error('PDF export failed:', err);
+      alert('导出失败，请重试');
     } finally {
       setExporting(false);
     }
@@ -257,6 +311,17 @@ export default function Home() {
     }));
   }, []);
 
+  const handleEducationReorder = useCallback((index: number, direction: "up" | "down") => {
+    setData((prev) => {
+      const items = [...prev.education];
+      const newIndex = direction === "up" ? index - 1 : index + 1;
+      if (newIndex < 0 || newIndex >= items.length) return prev;
+      const [removed] = items.splice(index, 1);
+      items.splice(newIndex, 0, removed);
+      return { ...prev, education: items };
+    });
+  }, []);
+
   // ==================== WorkExperience handlers ====================
 
   const handleWorkExperienceChange = useCallback((index: number, field: string, value: string) => {
@@ -284,6 +349,17 @@ export default function Home() {
     }));
   }, []);
 
+  const handleWorkExperienceReorder = useCallback((index: number, direction: "up" | "down") => {
+    setData((prev) => {
+      const items = [...prev.workExperience];
+      const newIndex = direction === "up" ? index - 1 : index + 1;
+      if (newIndex < 0 || newIndex >= items.length) return prev;
+      const [removed] = items.splice(index, 1);
+      items.splice(newIndex, 0, removed);
+      return { ...prev, workExperience: items };
+    });
+  }, []);
+
   // ==================== Project handlers ====================
 
   const handleProjectChange = useCallback((index: number, field: string, value: string | string[]) => {
@@ -309,6 +385,17 @@ export default function Home() {
       ...prev,
       projects: prev.projects.filter((_, i) => i !== index),
     }));
+  }, []);
+
+  const handleProjectReorder = useCallback((index: number, direction: "up" | "down") => {
+    setData((prev) => {
+      const items = [...prev.projects];
+      const newIndex = direction === "up" ? index - 1 : index + 1;
+      if (newIndex < 0 || newIndex >= items.length) return prev;
+      const [removed] = items.splice(index, 1);
+      items.splice(newIndex, 0, removed);
+      return { ...prev, projects: items };
+    });
   }, []);
 
   // ==================== Skills handlers ====================
@@ -420,6 +507,7 @@ export default function Home() {
                 onChange={handleEducationChange}
                 onAdd={handleEducationAdd}
                 onRemove={handleEducationRemove}
+                onReorder={handleEducationReorder}
               />
             )}
             {activeTab === "workExperience" && (
@@ -428,6 +516,7 @@ export default function Home() {
                 onChange={handleWorkExperienceChange}
                 onAdd={handleWorkExperienceAdd}
                 onRemove={handleWorkExperienceRemove}
+                onReorder={handleWorkExperienceReorder}
               />
             )}
             {activeTab === "projects" && (
@@ -436,6 +525,7 @@ export default function Home() {
                 onChange={handleProjectChange}
                 onAdd={handleProjectAdd}
                 onRemove={handleProjectRemove}
+                onReorder={handleProjectReorder}
               />
             )}
             {activeTab === "skills" && (
