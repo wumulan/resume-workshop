@@ -6,17 +6,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Plus, Trash2, FolderOpen, ArrowUp, ArrowDown } from "lucide-react";
+import { Plus, Trash2, FolderOpen } from "lucide-react";
 
 interface ProjectFormProps {
   data: Project[];
   onChange: (index: number, field: string, value: string | string[]) => void;
   onAdd: () => void;
   onRemove: (index: number) => void;
-  onReorder?: (index: number, direction: "up" | "down") => void;
 }
 
-export function ProjectForm({ data, onChange, onAdd, onRemove, onReorder }: ProjectFormProps) {
+export function ProjectForm({ data, onChange, onAdd, onRemove }: ProjectFormProps) {
   const handleHighlightsChange = (index: number, value: string) => {
     const highlights = value
       .split("\n")
@@ -54,36 +53,14 @@ export function ProjectForm({ data, onChange, onAdd, onRemove, onReorder }: Proj
         <Card key={project.id} className="p-4 border-[#E8E6E1] bg-[#FAFAF8] space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-[#2A6F6F]">项目经历 #{index + 1}</span>
-            <div className="flex items-center gap-1">
-              {onReorder && index > 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onReorder(index, "up")}
-                  className="h-7 w-7 p-0 text-[#6B7280] hover:text-[#2A6F6F]"
-                >
-                  <ArrowUp className="h-3.5 w-3.5" />
-                </Button>
-              )}
-              {onReorder && index < data.length - 1 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onReorder(index, "down")}
-                  className="h-7 w-7 p-0 text-[#6B7280] hover:text-[#2A6F6F]"
-                >
-                  <ArrowDown className="h-3.5 w-3.5" />
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onRemove(index)}
-                className="h-7 w-7 p-0 text-[#6B7280] hover:text-red-500"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onRemove(index)}
+              className="h-7 w-7 p-0 text-[#6B7280] hover:text-red-500"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

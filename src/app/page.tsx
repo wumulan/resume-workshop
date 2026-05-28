@@ -23,8 +23,6 @@ import { ProjectForm } from "@/components/resume/ProjectForm";
 import { SkillsForm } from "@/components/resume/SkillsForm";
 import { ResumePreview } from "@/components/resume/ResumePreview";
 import { ModuleSorter } from "@/components/resume/ModuleSorter";
-import html2canvas from "html2canvas-pro";
-import { jsPDF } from "jspdf";
 
 type TabId = "basicInfo" | "education" | "workExperience" | "projects" | "skills" | "layout";
 
@@ -42,7 +40,6 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>("basicInfo");
   const [optimizing, setOptimizing] = useState<ResumeSection | null>(null);
-  const [exporting, setExporting] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
 
   // Load from localStorage on mount
@@ -143,80 +140,10 @@ export default function Home() {
   // ==================== PDF 导出 ====================
 
   const handleExportPDF = useCallback(async () => {
-    const paperEl = document.querySelector('.resume-paper') as HTMLElement | null;
-    if (!paperEl) return;
-
-    setExporting(true);
-    try {
-      // Capture at higher resolution then scale down to A4
-      // A4 at 150dpi: 1240 x 1754 pixels
-      const canvas = await html2canvas(paperEl, {
-        scale: 3,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-        // Extract styles from inline and document stylesheets
-        onclone: (clonedDoc, clonedEl) => {
-          // Ensure the cloned element has proper dimensions
-          const clonedPaper = clonedEl as HTMLElement;
-          clonedPaper.style.width = '210mm';
-          clonedPaper.style.height = '297mm';
-          clonedPaper.style.transform = 'none';
-          clonedPaper.style.margin = '0';
-          clonedPaper.style.padding = '0';
-          clonedPaper.style.overflow = 'hidden';
-        }
-      });
-
-      // Create PDF with exact A4 dimensions
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      });
-
-      // Get canvas dimensions
-      const canvasWidth = canvas.width;
-      const canvasHeight = canvas.height;
-
-      // A4 dimensions in mm
-      const a4Width = 210;
-      const a4Height = 297;
-
-      // Calculate the aspect ratio
-      const canvasAspect = canvasWidth / canvasHeight;
-      const a4Aspect = a4Width / a4Height;
-
-      let imgWidth = a4Width;
-      let imgHeight = a4Height;
-      let x = 0;
-      let y = 0;
-
-      // If aspect ratios don't match, crop the excess
-      if (canvasAspect > a4Aspect) {
-        // Canvas is wider - crop horizontally
-        imgHeight = a4Height;
-        imgWidth = a4Height * canvasAspect;
-        x = (a4Width - imgWidth) / 2;
-      } else {
-        // Canvas is taller - crop vertically
-        imgWidth = a4Width;
-        imgHeight = a4Width / canvasAspect;
-        y = (a4Height - imgHeight) / 2;
-      }
-
-      // Use JPEG format for smaller file size
-      const imgData = canvas.toDataURL('image/jpeg', 0.92);
-      pdf.addImage(imgData, 'JPEG', x, y, imgWidth, imgHeight);
-      pdf.save(`${data.basicInfo.name || '简历'}.pdf`);
-    } catch (err) {
-      console.error('PDF export failed:', err);
-      alert('导出失败，请重试');
-    } finally {
-      setExporting(false);
-    }
-  }, [data.basicInfo.name]);
+    // Use browser print for pixel-perfect PDF output
+    // The @media print CSS will hide everything except .resume-paper
+    window.print();
+  }, []);
   // ==================== BasicInfo handlers ====================
 
   const handleBasicInfoChange = useCallback((field: string, value: string) => {
@@ -253,17 +180,6 @@ export default function Home() {
     }));
   }, []);
 
-  const handleEducationReorder = useCallback((index: number, direction: "up" | "down") => {
-    setData((prev) => {
-      const items = [...prev.education];
-      const newIndex = direction === "up" ? index - 1 : index + 1;
-      if (newIndex < 0 || newIndex >= items.length) return prev;
-      const [removed] = items.splice(index, 1);
-      items.splice(newIndex, 0, removed);
-      return { ...prev, education: items };
-    });
-  }, []);
-
   // ==================== WorkExperience handlers ====================
 
   const handleWorkExperienceChange = useCallback((index: number, field: string, value: string) => {
@@ -289,17 +205,6 @@ export default function Home() {
       ...prev,
       workExperience: prev.workExperience.filter((_, i) => i !== index),
     }));
-  }, []);
-
-  const handleWorkExperienceReorder = useCallback((index: number, direction: "up" | "down") => {
-    setData((prev) => {
-      const items = [...prev.workExperience];
-      const newIndex = direction === "up" ? index - 1 : index + 1;
-      if (newIndex < 0 || newIndex >= items.length) return prev;
-      const [removed] = items.splice(index, 1);
-      items.splice(newIndex, 0, removed);
-      return { ...prev, workExperience: items };
-    });
   }, []);
 
   // ==================== Project handlers ====================
@@ -329,17 +234,6 @@ export default function Home() {
     }));
   }, []);
 
-  const handleProjectReorder = useCallback((index: number, direction: "up" | "down") => {
-    setData((prev) => {
-      const items = [...prev.projects];
-      const newIndex = direction === "up" ? index - 1 : index + 1;
-      if (newIndex < 0 || newIndex >= items.length) return prev;
-      const [removed] = items.splice(index, 1);
-      items.splice(newIndex, 0, removed);
-      return { ...prev, projects: items };
-    });
-  }, []);
-
   // ==================== Skills handlers ====================
 
   const handleSkillsChange = useCallback((skills: string[]) => {
@@ -363,7 +257,6 @@ export default function Home() {
   // ==================== AI Optimize button for tab ====================
 
   const currentTabSection = TABS.find((t) => t.id === activeTab)?.section;
-  const globalOptimizeSection: ResumeSection = currentTabSection || "basicInfo";
 
   // ==================== Render ====================
 
@@ -397,7 +290,7 @@ export default function Home() {
             </div>
             <div className="w-px h-5 bg-[#E8E6E1]" />
             <button
-              onClick={() => handleOptimize(globalOptimizeSection)}
+              onClick={() => handleOptimize("basicInfo")}
               disabled={!!optimizing}
               className="h-8 px-4 text-[12px] font-medium rounded-md bg-[#2A6F6F] text-white hover:bg-[#235858] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
             >
@@ -406,11 +299,10 @@ export default function Home() {
             </button>
             <button
               onClick={handleExportPDF}
-              disabled={exporting}
-              className="h-8 px-4 text-[12px] font-medium rounded-md bg-[#D4940A] text-white hover:bg-[#B87D08] transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="h-8 px-4 text-[12px] font-medium rounded-md bg-[#D4940A] text-white hover:bg-[#B87D08] transition-colors flex items-center gap-1.5"
             >
               <span className="text-[10px]">&#8681;</span>
-              {exporting ? "导出中..." : "导出 PDF"}
+              导出 PDF
             </button>
           </div>
         </div>
@@ -450,7 +342,6 @@ export default function Home() {
                 onChange={handleEducationChange}
                 onAdd={handleEducationAdd}
                 onRemove={handleEducationRemove}
-                onReorder={handleEducationReorder}
               />
             )}
             {activeTab === "workExperience" && (
@@ -459,7 +350,6 @@ export default function Home() {
                 onChange={handleWorkExperienceChange}
                 onAdd={handleWorkExperienceAdd}
                 onRemove={handleWorkExperienceRemove}
-                onReorder={handleWorkExperienceReorder}
               />
             )}
             {activeTab === "projects" && (
@@ -468,7 +358,6 @@ export default function Home() {
                 onChange={handleProjectChange}
                 onAdd={handleProjectAdd}
                 onRemove={handleProjectRemove}
-                onReorder={handleProjectReorder}
               />
             )}
             {activeTab === "skills" && (
@@ -480,7 +369,7 @@ export default function Home() {
               <div className="mt-6 pt-4 border-t border-[#E8E6E1] flex items-center gap-2">
                 <button
                   onClick={() => handleOptimize(currentTabSection)}
-                  disabled={optimizing === currentTabSection}
+                  disabled={!!optimizing}
                   className="h-8 px-4 text-[12px] font-medium rounded-md bg-[#2A6F6F]/10 text-[#2A6F6F] hover:bg-[#2A6F6F]/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
                 >
                   <span className="text-[10px]">&#10024;</span>
