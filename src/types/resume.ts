@@ -37,15 +37,35 @@ export interface Project {
   highlights: string[];
 }
 
+export type ResumeModule = "summary" | "workExperience" | "projects" | "education" | "skills";
+
+export type TemplateType = "classic" | "modern" | "minimal";
+
 export interface ResumeData {
   basicInfo: BasicInfo;
   education: Education[];
   workExperience: WorkExperience[];
   projects: Project[];
   skills: string[];
+  moduleOrder: ResumeModule[];
+  template: TemplateType;
 }
 
 export type ResumeSection = "basicInfo" | "education" | "workExperience" | "projects" | "skills";
+
+export const DEFAULT_MODULE_ORDER: ResumeModule[] = [
+  "summary",
+  "workExperience",
+  "projects",
+  "education",
+  "skills",
+];
+
+export const TEMPLATE_LABELS: Record<TemplateType, string> = {
+  classic: "经典",
+  modern: "现代",
+  minimal: "简约",
+};
 
 export function createDefaultResumeData(): ResumeData {
   return {
@@ -62,6 +82,8 @@ export function createDefaultResumeData(): ResumeData {
     workExperience: [],
     projects: [],
     skills: [],
+    moduleOrder: [...DEFAULT_MODULE_ORDER],
+    template: "classic",
   };
 }
 
