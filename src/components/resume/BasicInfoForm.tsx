@@ -1,10 +1,11 @@
 "use client";
 
+import { useRef } from "react";
 import { BasicInfo } from "@/types/resume";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { User, Phone, Mail, MapPin, Globe, FileText } from "lucide-react";
+import { User, Phone, Mail, MapPin, Globe, FileText, Camera, X } from "lucide-react";
 
 interface BasicInfoFormProps {
   data: BasicInfo;
@@ -12,11 +13,92 @@ interface BasicInfoFormProps {
 }
 
 export function BasicInfoForm({ data, onChange }: BasicInfoFormProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file
+    if (!file.type.startsWith("image/")) return;
+    if (file.size > 2 * 1024 * 1024) return; // 2MB limit
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const result = ev.target?.result as string;
+      // Resize to reduce data size
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const size = 200; // avatar size
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        // Center crop
+        const minDim = Math.min(img.width, img.height);
+        const sx = (img.width - minDim) / 2;
+        const sy = (img.height - minDim) / 2;
+        ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+        onChange("avatar", canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.src = result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const removeAvatar = () => {
+    onChange("avatar", "");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-base font-medium text-[#1A1A1A]">基本信息</h2>
         <p className="mt-1 text-sm text-[#6B7280]">填写您的基本联系信息和个人简介</p>
+      </div>
+
+      {/* Avatar upload */}
+      <div className="flex items-center gap-4">
+        <div className="relative group">
+          <div
+            onClick={() => fileInputRef.current?.click()}
+            className="w-16 h-16 rounded-full border-2 border-dashed border-[#E8E6E1] bg-[#FAFAF8] flex items-center justify-center cursor-pointer overflow-hidden hover:border-[#2A6F6F]/50 transition-colors"
+          >
+            {data.avatar ? (
+              <img src={data.avatar} alt="头像" className="w-full h-full object-cover" />
+            ) : (
+              <User className="w-6 h-6 text-[#B0AEA8]" />
+            )}
+          </div>
+          {data.avatar && (
+            <button
+              onClick={removeAvatar}
+              className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#EF4444] text-white flex items-center justify-center shadow-sm hover:bg-[#DC2626] transition-colors"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+          <div
+            onClick={() => fileInputRef.current?.click()}
+            className="absolute inset-0 rounded-full bg-black/0 group-hover:bg-black/10 flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <Camera className="w-4 h-4 text-white opacity-0 group-hover:opacity-80 transition-opacity" />
+          </div>
+        </div>
+        <div>
+          <p className="text-sm font-medium text-[#1A1A1A]">头像</p>
+          <p className="text-xs text-[#9CA3AF]">点击上传，支持 JPG/PNG，2MB 以内</p>
+        </div>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={handleAvatarUpload}
+          className="hidden"
+        />
       </div>
 
       <div className="grid grid-cols-2 gap-4">

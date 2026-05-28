@@ -1,19 +1,19 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import {
   ResumeData,
   ResumeSection,
   ResumeModule,
   TemplateType,
+  ModuleVisibility,
   createDefaultResumeData,
   generateId,
   DEFAULT_MODULE_ORDER,
+  DEFAULT_MODULE_VISIBILITY,
   TEMPLATE_LABELS,
-  BasicInfo,
-  Education,
-  WorkExperience,
-  Project,
+  saveToLocalStorage,
+  loadFromLocalStorage,
 } from "@/types/resume";
 import { BasicInfoForm } from "@/components/resume/BasicInfoForm";
 import { EducationForm } from "@/components/resume/EducationForm";
@@ -25,20 +25,35 @@ import { ModuleSorter } from "@/components/resume/ModuleSorter";
 
 type TabId = "basicInfo" | "education" | "workExperience" | "projects" | "skills" | "layout";
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "basicInfo", label: "基本信息" },
-  { id: "education", label: "教育经历" },
-  { id: "workExperience", label: "工作经历" },
-  { id: "projects", label: "项目经历" },
-  { id: "skills", label: "技能特长" },
+const TABS: { id: TabId; label: string; section?: ResumeSection }[] = [
+  { id: "basicInfo", label: "基本信息", section: "basicInfo" },
+  { id: "education", label: "教育经历", section: "education" },
+  { id: "workExperience", label: "工作经历", section: "workExperience" },
+  { id: "projects", label: "项目经历", section: "projects" },
+  { id: "skills", label: "技能特长", section: "skills" },
   { id: "layout", label: "排版设置" },
 ];
 
 export default function Home() {
-  const [data, setData] = useState<ResumeData>(createDefaultResumeData());
+  const [data, setData] = useState<ResumeData>(createDefaultResumeData);
+  const [loaded, setLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>("basicInfo");
   const [optimizing, setOptimizing] = useState<ResumeSection | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+
+  // Load from localStorage on mount
+  useEffect(() => {
+    const saved = loadFromLocalStorage();
+    if (saved) setData(saved);
+    setLoaded(true);
+  }, []);
+
+  // Save to localStorage on change (debounced)
+  useEffect(() => {
+    if (!loaded) return;
+    const timer = setTimeout(() => saveToLocalStorage(data), 500);
+    return () => clearTimeout(timer);
+  }, [data, loaded]);
 
   // ==================== AI 优化 ====================
 
@@ -112,7 +127,17 @@ export default function Home() {
     const pdfWidth = pdf.internal.pageSize.getWidth();
     const pdfHeight = pdf.internal.pageSize.getHeight();
 
-    pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
+    // Handle multi-page: if content exceeds one A4 page
+    const imgWidth = canvas.width;
+    const imgHeight = canvas.height;
+    const ratio = pdfWidth / imgWidth;
+    const totalPdfPages = Math.ceil(imgHeight * ratio / pdfHeight);
+
+    for (let page = 0; page < totalPdfPages; page++) {
+      if (page > 0) pdf.addPage();
+      pdf.addImage(imgData, "PNG", 0, -(page * pdfHeight), pdfWidth, imgHeight * ratio);
+    }
+
     const fileName = data.basicInfo.name ? `${data.basicInfo.name}-简历.pdf` : "简历.pdf";
     pdf.save(fileName);
   }, [data.basicInfo.name]);
@@ -219,9 +244,17 @@ export default function Home() {
     setData((prev) => ({ ...prev, moduleOrder }));
   }, []);
 
+  const handleModuleVisibilityChange = useCallback((moduleVisibility: ModuleVisibility) => {
+    setData((prev) => ({ ...prev, moduleVisibility }));
+  }, []);
+
   const handleTemplateChange = useCallback((template: TemplateType) => {
     setData((prev) => ({ ...prev, template }));
   }, []);
+
+  // ==================== AI Optimize button for tab ====================
+
+  const currentTabSection = TABS.find((t) => t.id === activeTab)?.section;
 
   // ==================== Render ====================
 
@@ -258,13 +291,13 @@ export default function Home() {
         {/* Left: Editor */}
         <div className="w-[45%] shrink-0 flex flex-col">
           {/* Tabs */}
-          <div className="flex gap-0.5 mb-4 bg-[#F0EEEA] rounded-lg p-1">
+          <div className="flex gap-0.5 mb-4 bg-[#F0EEEA] rounded-lg p-1 overflow-x-auto">
             {TABS.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={`
-                  flex-1 h-8 text-[12px] font-medium rounded-md transition-all duration-200
+                  flex-1 min-w-0 h-8 text-[11px] font-medium rounded-md transition-all duration-200 whitespace-nowrap px-1
                   ${activeTab === tab.id
                     ? "bg-white text-[#2A6F6F] shadow-sm"
                     : "text-[#6B7280] hover:text-[#1A1A1A]"
@@ -278,6 +311,21 @@ export default function Home() {
 
           {/* Form content */}
           <div className="flex-1 overflow-y-auto pr-1 pb-8">
+            {/* AI optimize button per section */}
+            {currentTabSection && (
+              <div className="mb-4 flex items-center gap-2">
+                <button
+                  onClick={() => handleOptimize(currentTabSection)}
+                  disabled={!!optimizing}
+                  className="h-7 px-3 text-[11px] font-medium rounded-md bg-[#2A6F6F]/10 text-[#2A6F6F] hover:bg-[#2A6F6F]/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1"
+                >
+                  <span className="text-[9px]">&#10024;</span>
+                  {optimizing === currentTabSection ? "优化中..." : "AI 优化此模块"}
+                </button>
+                <span className="text-[10px] text-[#9CA3AF]">自动提取亮点、优化措辞</span>
+              </div>
+            )}
+
             {activeTab === "basicInfo" && (
               <BasicInfoForm data={data.basicInfo} onChange={handleBasicInfoChange} />
             )}
@@ -313,13 +361,13 @@ export default function Home() {
                 {/* Template selection */}
                 <div>
                   <h3 className="text-[13px] font-semibold text-[#1A1A1A] mb-3">选择模板</h3>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-3 gap-2.5">
                     {(Object.entries(TEMPLATE_LABELS) as [TemplateType, string][]).map(([type, label]) => (
                       <button
                         key={type}
                         onClick={() => handleTemplateChange(type)}
                         className={`
-                          rounded-lg border-2 p-3 text-center transition-all duration-200
+                          rounded-lg border-2 p-2.5 text-center transition-all duration-200
                           ${data.template === type
                             ? "border-[#2A6F6F] bg-[#2A6F6F]/5"
                             : "border-[#E8E6E1] bg-white hover:border-[#2A6F6F]/40"
@@ -327,10 +375,10 @@ export default function Home() {
                         `}
                       >
                         {/* Mini template preview */}
-                        <div className="mx-auto mb-2 rounded-sm overflow-hidden border border-[#E8E6E1]" style={{ width: 72, height: 96 }}>
+                        <div className="mx-auto mb-1.5 rounded-sm overflow-hidden border border-[#E8E6E1]" style={{ width: 64, height: 85 }}>
                           <TemplateThumbnail type={type} selected={data.template === type} />
                         </div>
-                        <span className={`text-[11px] font-medium ${data.template === type ? "text-[#2A6F6F]" : "text-[#6B7280]"}`}>
+                        <span className={`text-[10px] font-medium ${data.template === type ? "text-[#2A6F6F]" : "text-[#6B7280]"}`}>
                           {label}
                         </span>
                       </button>
@@ -338,15 +386,23 @@ export default function Home() {
                   </div>
                 </div>
 
-                {/* Module order */}
+                {/* Module order + visibility */}
                 <div>
-                  <h3 className="text-[13px] font-semibold text-[#1A1A1A] mb-3">模块排序</h3>
-                  <ModuleSorter order={data.moduleOrder} onChange={handleModuleOrderChange} />
+                  <h3 className="text-[13px] font-semibold text-[#1A1A1A] mb-3">模块设置</h3>
+                  <ModuleSorter
+                    order={data.moduleOrder}
+                    visibility={data.moduleVisibility}
+                    onOrderChange={handleModuleOrderChange}
+                    onVisibilityChange={handleModuleVisibilityChange}
+                  />
                   <button
-                    onClick={() => handleModuleOrderChange([...DEFAULT_MODULE_ORDER])}
+                    onClick={() => {
+                      handleModuleOrderChange([...DEFAULT_MODULE_ORDER]);
+                      handleModuleVisibilityChange({ ...DEFAULT_MODULE_VISIBILITY });
+                    }}
                     className="mt-2 text-[11px] text-[#9CA3AF] hover:text-[#2A6F6F] transition-colors"
                   >
-                    恢复默认顺序
+                    恢复默认设置
                   </button>
                 </div>
               </div>
@@ -380,54 +436,93 @@ export default function Home() {
 function TemplateThumbnail({ type, selected }: { type: TemplateType; selected: boolean }) {
   const accentColor = selected ? "#2A6F6F" : "#9CA3AF";
 
-  return (
-    <div className="w-full h-full" style={{ background: type === "modern" ? "#1E1E1E" : "#FFFFFF" }}>
-      {type === "classic" && (
-        <div className="w-full">
-          <div style={{ background: accentColor, height: 20, width: "100%" }} />
-          <div className="px-1.5 pt-1.5 space-y-1">
-            <div style={{ height: 2, width: "40%", background: accentColor, opacity: 0.3 }} />
-            <div style={{ height: 1.5, width: "80%", background: "#E8E6E1" }} />
-            <div style={{ height: 1.5, width: "70%", background: "#E8E6E1" }} />
-            <div style={{ height: 2, width: "35%", background: accentColor, opacity: 0.3, marginTop: 4 }} />
-            <div style={{ height: 1.5, width: "75%", background: "#E8E6E1" }} />
-            <div style={{ height: 1.5, width: "60%", background: "#E8E6E1" }} />
-          </div>
+  if (type === "classic") {
+    return (
+      <div className="w-full h-full bg-white">
+        <div style={{ background: accentColor, height: 18, width: "100%" }} />
+        <div className="px-1.5 pt-1 space-y-0.5">
+          <div style={{ height: 2, width: "40%", background: accentColor, opacity: 0.3 }} />
+          <div style={{ height: 1, width: "80%", background: "#E8E6E1" }} />
+          <div style={{ height: 1, width: "70%", background: "#E8E6E1" }} />
+          <div style={{ height: 2, width: "35%", background: accentColor, opacity: 0.3, marginTop: 3 }} />
+          <div style={{ height: 1, width: "75%", background: "#E8E6E1" }} />
         </div>
-      )}
-      {type === "modern" && (
-        <div className="w-full flex">
-          <div style={{ width: "35%", background: "#1E1E1E" }} className="pt-2 px-1">
-            <div style={{ height: 2, width: "70%", background: "#FFFFFF", marginBottom: 4 }} />
-            <div style={{ height: 1, width: "50%", background: "#666", marginBottom: 2 }} />
-            <div style={{ height: 1, width: "60%", background: "#444", marginBottom: 2 }} />
-            <div style={{ height: 1, width: "40%", background: "#444" }} />
-          </div>
-          <div className="flex-1 px-1.5 pt-2 space-y-1">
-            <div style={{ height: 1.5, width: "50%", background: "#555" }} />
-            <div style={{ height: 1, width: "80%", background: "#333" }} />
-            <div style={{ height: 1, width: "60%", background: "#333" }} />
-            <div style={{ height: 1.5, width: "45%", background: "#555", marginTop: 4 }} />
-            <div style={{ height: 1, width: "70%", background: "#333" }} />
-          </div>
+      </div>
+    );
+  }
+
+  if (type === "modern") {
+    return (
+      <div className="w-full h-full flex">
+        <div style={{ width: "35%", background: "#1E1E1E" }} className="pt-1.5 px-1">
+          <div style={{ height: 2, width: "70%", background: "#FFFFFF", marginBottom: 3 }} />
+          <div style={{ height: 1, width: "50%", background: "#666", marginBottom: 1 }} />
+          <div style={{ height: 1, width: "60%", background: "#444", marginBottom: 1 }} />
+          <div style={{ height: 1, width: "40%", background: "#444" }} />
         </div>
-      )}
-      {type === "minimal" && (
-        <div className="w-full px-1.5 pt-2">
-          <div className="text-center mb-1">
-            <div style={{ height: 2, width: "30%", background: "#1A1A1A", margin: "0 auto 3px" }} />
-            <div style={{ height: 1, width: "20%", background: "#9CA3AF", margin: "0 auto" }} />
-          </div>
-          <div style={{ height: 0.5, background: "#E8E6E1", margin: "4px 0" }} />
-          <div className="space-y-1">
-            <div style={{ height: 1.5, width: "40%", background: "#1A1A1A", opacity: 0.3 }} />
-            <div style={{ height: 1, width: "75%", background: "#E8E6E1" }} />
-            <div style={{ height: 1, width: "65%", background: "#E8E6E1" }} />
-            <div style={{ height: 1.5, width: "35%", background: "#1A1A1A", opacity: 0.3, marginTop: 3 }} />
-            <div style={{ height: 1, width: "70%", background: "#E8E6E1" }} />
-          </div>
+        <div className="flex-1 px-1.5 pt-1.5 space-y-0.5">
+          <div style={{ height: 1.5, width: "50%", background: "#555" }} />
+          <div style={{ height: 1, width: "80%", background: "#ddd" }} />
+          <div style={{ height: 1, width: "60%", background: "#ddd" }} />
+          <div style={{ height: 1.5, width: "45%", background: "#555", marginTop: 3 }} />
+          <div style={{ height: 1, width: "70%", background: "#ddd" }} />
         </div>
-      )}
-    </div>
-  );
+      </div>
+    );
+  }
+
+  if (type === "minimal") {
+    return (
+      <div className="w-full h-full bg-white px-1.5 pt-1.5">
+        <div className="text-center mb-0.5">
+          <div style={{ height: 2, width: "30%", background: "#1A1A1A", margin: "0 auto 2px" }} />
+          <div style={{ height: 1, width: "20%", background: "#9CA3AF", margin: "0 auto" }} />
+        </div>
+        <div style={{ height: 0.5, background: "#E8E6E1", margin: "3px 0" }} />
+        <div className="space-y-0.5">
+          <div style={{ height: 1.5, width: "40%", background: "#1A1A1A", opacity: 0.3 }} />
+          <div style={{ height: 1, width: "75%", background: "#E8E6E1" }} />
+          <div style={{ height: 1, width: "65%", background: "#E8E6E1" }} />
+        </div>
+      </div>
+    );
+  }
+
+  if (type === "professional") {
+    return (
+      <div className="w-full h-full bg-white">
+        <div style={{ background: "#1A365D", height: 16, width: "100%" }} />
+        <div style={{ height: 2, background: "#D4940A" }} />
+        <div className="px-1.5 pt-1.5 space-y-0.5">
+          <div style={{ height: 2, width: "40%", background: "#1A365D", opacity: 0.3 }} />
+          <div style={{ height: 1, width: "80%", background: "#E8E6E1" }} />
+          <div style={{ height: 1, width: "70%", background: "#E8E6E1" }} />
+          <div style={{ height: 2, width: "35%", background: "#1A365D", opacity: 0.3, marginTop: 3 }} />
+          <div style={{ height: 1, width: "75%", background: "#E8E6E1" }} />
+        </div>
+      </div>
+    );
+  }
+
+  if (type === "elegant") {
+    return (
+      <div className="w-full h-full bg-white px-1.5 pt-1.5">
+        <div className="text-center mb-0.5">
+          <div style={{ height: 2, width: "30%", background: "#3D2B1F", margin: "0 auto 1px" }} />
+          <div style={{ height: 1, width: "20%", background: "#8B6F47", margin: "0 auto" }} />
+        </div>
+        <div className="flex items-center gap-1 my-1.5">
+          <div style={{ flex: 1, height: 0.5, background: "#D4C5A9" }} />
+          <div style={{ width: 3, height: 3, transform: "rotate(45deg)", background: "#8B6F47" }} />
+          <div style={{ flex: 1, height: 0.5, background: "#D4C5A9" }} />
+        </div>
+        <div className="space-y-0.5">
+          <div style={{ height: 1.5, width: "40%", background: "#8B6F47", opacity: 0.3, margin: "0 auto" }} />
+          <div style={{ height: 1, width: "75%", background: "#E8E6E1", margin: "0 auto" }} />
+        </div>
+      </div>
+    );
+  }
+
+  return null;
 }
