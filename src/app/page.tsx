@@ -140,10 +140,36 @@ export default function Home() {
   // ==================== PDF 导出 ====================
 
   const handleExportPDF = useCallback(async () => {
-    // Use browser print for pixel-perfect PDF output
-    // The @media print CSS will hide everything except .resume-paper
-    window.print();
-  }, []);
+    const html2canvas = (await import("html2canvas-pro")).default;
+    const { jsPDF } = await import("jspdf");
+
+    const paper = document.getElementById("resume-paper");
+    if (!paper) return;
+
+    const originalScrollY = window.scrollY;
+
+    // Capture at 2x scale, lock A4 width to prevent layout distortion
+    const canvas = await html2canvas(paper, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      scrollX: 0,
+      scrollY: -originalScrollY,
+      width: 794,
+      windowWidth: 794,
+      backgroundColor: "#ffffff",
+    });
+
+    const imgData = canvas.toDataURL("image/jpeg", 0.95);
+
+    const pdf = new jsPDF("p", "mm", "a4");
+    const pdfWidth = 210;
+    const pdfHeight = (canvas.height / canvas.width) * pdfWidth;
+    pdf.addImage(imgData, "JPEG", 0, 0, pdfWidth, pdfHeight);
+
+    const name = data.basicInfo.name || "简历";
+    pdf.save(`${name}_简历.pdf`);
+  }, [data.basicInfo.name]);
   // ==================== BasicInfo handlers ====================
 
   const handleBasicInfoChange = useCallback((field: string, value: string) => {
