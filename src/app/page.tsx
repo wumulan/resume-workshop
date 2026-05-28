@@ -148,17 +148,38 @@ export default function Home() {
 
     const originalScrollY = window.scrollY;
 
-    // Capture at 2x scale, lock A4 width to prevent layout distortion
-    const canvas = await html2canvas(paper, {
+    // Clone the resume element into a hidden fixed-width container
+    // so it renders at exactly A4 width (794px) regardless of parent size
+    const hiddenContainer = document.createElement("div");
+    hiddenContainer.style.position = "fixed";
+    hiddenContainer.style.top = "-9999px";
+    hiddenContainer.style.left = "-9999px";
+    hiddenContainer.style.width = "794px";
+    hiddenContainer.style.zIndex = "-9999";
+    hiddenContainer.style.overflow = "hidden";
+    document.body.appendChild(hiddenContainer);
+
+    const clone = paper.cloneNode(true) as HTMLElement;
+    clone.style.width = "794px";
+    clone.style.transform = "none";
+    clone.style.aspectRatio = "210 / 297";
+    hiddenContainer.appendChild(clone);
+
+    // Wait a tick for layout
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    const canvas = await html2canvas(clone, {
       scale: 2,
       useCORS: true,
       allowTaint: true,
       scrollX: 0,
-      scrollY: -originalScrollY,
+      scrollY: -window.scrollY,
       width: 794,
       windowWidth: 794,
       backgroundColor: "#ffffff",
     });
+
+    document.body.removeChild(hiddenContainer);
 
     const imgData = canvas.toDataURL("image/jpeg", 0.95);
 
