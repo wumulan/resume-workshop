@@ -4,9 +4,18 @@ import { ResumeData, ResumeModule, ModuleVisibility, TemplateType } from "@/type
 
 interface ResumePreviewProps {
   data: ResumeData;
+  paperRef?: React.Ref<HTMLDivElement>;
 }
 
-export function ResumePreview({ data }: ResumePreviewProps) {
+function PaperWrapper({ children, paperRef }: { children: React.ReactNode; paperRef?: React.Ref<HTMLDivElement> }) {
+  return (
+    <div ref={paperRef} className="resume-paper bg-white shadow-lg aspect-[210/297] w-full flex items-center justify-center">
+      {children}
+    </div>
+  );
+}
+
+export function ResumePreview({ data, paperRef }: ResumePreviewProps) {
   const { basicInfo, education, workExperience, projects, skills, moduleOrder, moduleVisibility, template } = data;
 
   const hasContent =
@@ -19,13 +28,13 @@ export function ResumePreview({ data }: ResumePreviewProps) {
 
   if (!hasContent) {
     return (
-      <div id="resume-paper" className="resume-paper bg-white shadow-lg aspect-[210/297] w-full flex items-center justify-center">
+      <PaperWrapper paperRef={paperRef}>
         <div className="text-center text-[#B0AEA8]">
           <div className="text-5xl mb-4 font-serif opacity-40">&ldquo;</div>
           <p className="text-sm">在左侧填写信息，简历将在此实时预览</p>
           <p className="text-xs mt-2 opacity-60">支持模板切换与模块排序</p>
         </div>
-      </div>
+      </PaperWrapper>
     );
   }
 
@@ -41,11 +50,11 @@ export function ResumePreview({ data }: ResumePreviewProps) {
     .filter((m) => moduleVisibility[m] && sectionMap[m] !== null)
     .map((m) => sectionMap[m]);
 
-  if (template === "modern") return <ModernTemplate basicInfo={basicInfo} sections={orderedSections} />;
-  if (template === "minimal") return <MinimalTemplate basicInfo={basicInfo} sections={orderedSections} />;
-  if (template === "professional") return <ProfessionalTemplate basicInfo={basicInfo} sections={orderedSections} />;
-  if (template === "elegant") return <ElegantTemplate basicInfo={basicInfo} sections={orderedSections} />;
-  return <ClassicTemplate basicInfo={basicInfo} sections={orderedSections} />;
+  if (template === "modern") return <ModernTemplate basicInfo={basicInfo} sections={orderedSections} paperRef={paperRef} />;
+  if (template === "minimal") return <MinimalTemplate basicInfo={basicInfo} sections={orderedSections} paperRef={paperRef} />;
+  if (template === "professional") return <ProfessionalTemplate basicInfo={basicInfo} sections={orderedSections} paperRef={paperRef} />;
+  if (template === "elegant") return <ElegantTemplate basicInfo={basicInfo} sections={orderedSections} paperRef={paperRef} />;
+  return <ClassicTemplate basicInfo={basicInfo} sections={orderedSections} paperRef={paperRef} />;
 }
 
 /* ==================== 共享模块渲染 ==================== */
@@ -295,9 +304,9 @@ function Avatar({ src, size = 48, className = "" }: { src: string; size?: number
 
 /* ==================== 经典模板 ==================== */
 
-function ClassicTemplate({ basicInfo, sections }: { basicInfo: ResumeData["basicInfo"]; sections: React.ReactNode[] }) {
+function ClassicTemplate({ basicInfo, sections, paperRef }: { basicInfo: ResumeData["basicInfo"]; sections: React.ReactNode[]; paperRef?: React.Ref<HTMLDivElement> }) {
   return (
-    <div id="resume-paper" className="resume-paper bg-white shadow-lg aspect-[210/297] w-full text-[#1A1A1A] overflow-hidden flex flex-col">
+    <div ref={paperRef} className="resume-paper bg-white shadow-lg aspect-[210/297] w-full text-[#1A1A1A] overflow-hidden flex flex-col">
       {/* Header */}
       <div className="bg-[#2A6F6F] px-7 pt-7 pb-5 shrink-0">
         <div className="flex items-center gap-4">
@@ -330,9 +339,9 @@ function ClassicTemplate({ basicInfo, sections }: { basicInfo: ResumeData["basic
 
 /* ==================== 现代模板（深色侧栏） ==================== */
 
-function ModernTemplate({ basicInfo, sections }: { basicInfo: ResumeData["basicInfo"]; sections: React.ReactNode[] }) {
+function ModernTemplate({ basicInfo, sections, paperRef }: { basicInfo: ResumeData["basicInfo"]; sections: React.ReactNode[]; paperRef?: React.Ref<HTMLDivElement> }) {
   return (
-    <div id="resume-paper" className="resume-paper bg-white shadow-lg aspect-[210/297] w-full text-[#E0E0E0] overflow-hidden flex">
+    <div ref={paperRef} id="resume-paper" className="resume-paper bg-white shadow-lg aspect-[210/297] w-full text-[#E0E0E0] overflow-hidden flex">
       {/* Sidebar */}
       <div className="w-[35%] bg-[#1E1E1E] px-4 pt-7 pb-6 flex flex-col overflow-hidden">
         {basicInfo.avatar && (
@@ -388,9 +397,9 @@ function ModernTemplate({ basicInfo, sections }: { basicInfo: ResumeData["basicI
 
 /* ==================== 简约模板 ==================== */
 
-function MinimalTemplate({ basicInfo, sections }: { basicInfo: ResumeData["basicInfo"]; sections: React.ReactNode[] }) {
+function MinimalTemplate({ basicInfo, sections, paperRef }: { basicInfo: ResumeData["basicInfo"]; sections: React.ReactNode[]; paperRef?: React.Ref<HTMLDivElement> }) {
   return (
-    <div id="resume-paper" className="resume-paper bg-white shadow-lg aspect-[210/297] w-full px-7 pt-7 pb-6 text-[#1A1A1A] overflow-hidden flex flex-col">
+    <div ref={paperRef} id="resume-paper" className="resume-paper bg-white shadow-lg aspect-[210/297] w-full px-7 pt-7 pb-6 text-[#1A1A1A] overflow-hidden flex flex-col">
       {/* Header - clean centered */}
       <div className="text-center mb-4 pb-4 border-b border-[#E8E6E1] shrink-0">
         <div className="flex items-center justify-center gap-3">
@@ -423,9 +432,9 @@ function MinimalTemplate({ basicInfo, sections }: { basicInfo: ResumeData["basic
 
 /* ==================== 商务模板 ==================== */
 
-function ProfessionalTemplate({ basicInfo, sections }: { basicInfo: ResumeData["basicInfo"]; sections: React.ReactNode[] }) {
+function ProfessionalTemplate({ basicInfo, sections, paperRef }: { basicInfo: ResumeData["basicInfo"]; sections: React.ReactNode[]; paperRef?: React.Ref<HTMLDivElement> }) {
   return (
-    <div id="resume-paper" className="resume-paper bg-white shadow-lg aspect-[210/297] w-full text-[#1A1A1A] overflow-hidden flex flex-col">
+    <div ref={paperRef} id="resume-paper" className="resume-paper bg-white shadow-lg aspect-[210/297] w-full text-[#1A1A1A] overflow-hidden flex flex-col">
       {/* Header - navy blue top band */}
       <div className="bg-[#1A365D] px-7 pt-6 pb-4 shrink-0">
         <div className="flex items-center gap-4">
@@ -460,9 +469,9 @@ function ProfessionalTemplate({ basicInfo, sections }: { basicInfo: ResumeData["
 
 /* ==================== 雅致模板 ==================== */
 
-function ElegantTemplate({ basicInfo, sections }: { basicInfo: ResumeData["basicInfo"]; sections: React.ReactNode[] }) {
+function ElegantTemplate({ basicInfo, sections, paperRef }: { basicInfo: ResumeData["basicInfo"]; sections: React.ReactNode[]; paperRef?: React.Ref<HTMLDivElement> }) {
   return (
-    <div id="resume-paper" className="resume-paper bg-white shadow-lg aspect-[210/297] w-full text-[#1A1A1A] overflow-hidden flex flex-col">
+    <div ref={paperRef} id="resume-paper" className="resume-paper bg-white shadow-lg aspect-[210/297] w-full text-[#1A1A1A] overflow-hidden flex flex-col">
       {/* Header - elegant centered with decorative borders */}
       <div className="px-7 pt-7 pb-4 shrink-0">
         <div className="flex items-center justify-center gap-3">

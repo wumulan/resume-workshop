@@ -41,6 +41,7 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<TabId>("basicInfo");
   const [optimizing, setOptimizing] = useState<ResumeSection | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  const resumePaperRef = useRef<HTMLDivElement | null>(null);
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -143,7 +144,7 @@ export default function Home() {
     const html2canvas = (await import("html2canvas-pro")).default;
     const { jsPDF } = await import("jspdf");
 
-    const paper = document.getElementById("resume-paper");
+    const paper = resumePaperRef.current;
     if (!paper) return;
 
     const originalScrollY = window.scrollY;
@@ -491,7 +492,7 @@ export default function Home() {
             </div>
             <div className="overflow-auto rounded-lg" style={{ maxHeight: "calc(100vh - 120px)" }}>
               <div id="resume-scale-wrapper" style={{ transform: "scale(0.72)", transformOrigin: "top left", width: "138.9%" }}>
-                <ResumePreview data={data} />
+                <ResumePreview data={data} paperRef={resumePaperRef} />
               </div>
             </div>
           </div>
