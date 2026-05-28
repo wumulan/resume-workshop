@@ -143,47 +143,72 @@ export default function Home() {
   // ==================== PDF 导出 ====================
 
   const handleExportPDF = useCallback(async () => {
-    const wrapper = document.getElementById('resume-scale-wrapper') as HTMLElement | null;
     const paperEl = document.querySelector('.resume-paper') as HTMLElement | null;
-    if (!wrapper || !paperEl) return;
+    if (!paperEl) return;
 
     setExporting(true);
     try {
-      // Save original styles
-      const originalTransform = wrapper.style.transform;
-      const originalWidth = wrapper.style.width;
-      const originalOrigin = wrapper.style.transformOrigin;
-
-      // Remove scale to capture at full A4 size
-      wrapper.style.transform = 'none';
-      wrapper.style.width = '210mm';
-      wrapper.style.transformOrigin = 'top left';
-
-      // Wait for reflow
-      await new Promise((r) => setTimeout(r, 300));
-
-      // Capture the resume paper at full resolution
+      // Capture at higher resolution then scale down to A4
+      // A4 at 150dpi: 1240 x 1754 pixels
       const canvas = await html2canvas(paperEl, {
-        scale: 2,
+        scale: 3,
         useCORS: true,
+        allowTaint: true,
         logging: false,
         backgroundColor: '#ffffff',
+        // Extract styles from inline and document stylesheets
+        onclone: (clonedDoc, clonedEl) => {
+          // Ensure the cloned element has proper dimensions
+          const clonedPaper = clonedEl as HTMLElement;
+          clonedPaper.style.width = '210mm';
+          clonedPaper.style.height = '297mm';
+          clonedPaper.style.transform = 'none';
+          clonedPaper.style.margin = '0';
+          clonedPaper.style.padding = '0';
+          clonedPaper.style.overflow = 'hidden';
+        }
       });
 
-      // Restore original styles
-      wrapper.style.transform = originalTransform;
-      wrapper.style.width = originalWidth;
-      wrapper.style.transformOrigin = originalOrigin;
-
-      // Generate PDF
+      // Create PDF with exact A4 dimensions
       const pdf = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
         format: 'a4',
       });
 
-      const imgData = canvas.toDataURL('image/png');
-      pdf.addImage(imgData, 'PNG', 0, 0, 210, 297);
+      // Get canvas dimensions
+      const canvasWidth = canvas.width;
+      const canvasHeight = canvas.height;
+
+      // A4 dimensions in mm
+      const a4Width = 210;
+      const a4Height = 297;
+
+      // Calculate the aspect ratio
+      const canvasAspect = canvasWidth / canvasHeight;
+      const a4Aspect = a4Width / a4Height;
+
+      let imgWidth = a4Width;
+      let imgHeight = a4Height;
+      let x = 0;
+      let y = 0;
+
+      // If aspect ratios don't match, crop the excess
+      if (canvasAspect > a4Aspect) {
+        // Canvas is wider - crop horizontally
+        imgHeight = a4Height;
+        imgWidth = a4Height * canvasAspect;
+        x = (a4Width - imgWidth) / 2;
+      } else {
+        // Canvas is taller - crop vertically
+        imgWidth = a4Width;
+        imgHeight = a4Width / canvasAspect;
+        y = (a4Height - imgHeight) / 2;
+      }
+
+      // Use JPEG format for smaller file size
+      const imgData = canvas.toDataURL('image/jpeg', 0.92);
+      pdf.addImage(imgData, 'JPEG', x, y, imgWidth, imgHeight);
       pdf.save(`${data.basicInfo.name || '简历'}.pdf`);
     } catch (err) {
       console.error('PDF export failed:', err);
