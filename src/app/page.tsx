@@ -23,6 +23,8 @@ import { ProjectForm } from "@/components/resume/ProjectForm";
 import { SkillsForm } from "@/components/resume/SkillsForm";
 import { ResumePreview } from "@/components/resume/ResumePreview";
 import { ModuleSorter } from "@/components/resume/ModuleSorter";
+import html2canvas from "html2canvas-pro";
+import { jsPDF } from "jspdf";
 
 type TabId = "basicInfo" | "education" | "workExperience" | "projects" | "skills" | "layout";
 
@@ -141,148 +143,48 @@ export default function Home() {
   // ==================== PDF 导出 ====================
 
   const handleExportPDF = useCallback(async () => {
+    const wrapper = document.getElementById('resume-scale-wrapper') as HTMLElement | null;
     const paperEl = document.querySelector('.resume-paper') as HTMLElement | null;
-    if (!paperEl) return;
+    if (!wrapper || !paperEl) return;
 
     setExporting(true);
     try {
-      // Create a hidden iframe for printing
-      const iframe = document.createElement('iframe');
-      iframe.style.position = 'fixed';
-      iframe.style.left = '-9999px';
-      iframe.style.top = '0';
-      iframe.style.width = '210mm';
-      iframe.style.height = '297mm';
-      iframe.style.border = 'none';
-      document.body.appendChild(iframe);
+      // Save original styles
+      const originalTransform = wrapper.style.transform;
+      const originalWidth = wrapper.style.width;
+      const originalOrigin = wrapper.style.transformOrigin;
 
-      const doc = iframe.contentDocument || iframe.contentWindow?.document;
-      if (!doc) {
-        document.body.removeChild(iframe);
-        return;
-      }
+      // Remove scale to capture at full A4 size
+      wrapper.style.transform = 'none';
+      wrapper.style.width = '210mm';
+      wrapper.style.transformOrigin = 'top left';
 
-      // Extract all CSS rules from the current page
-      let allCss = '';
-      for (const sheet of Array.from(document.styleSheets)) {
-        try {
-          for (const rule of Array.from(sheet.cssRules)) {
-            allCss += rule.cssText + '\n';
-          }
-        } catch {
-          // Cross-origin stylesheet, skip
-        }
-      }
+      // Wait for reflow
+      await new Promise((r) => setTimeout(r, 300));
 
-      // Clone the resume element and copy computed styles recursively
-      const clone = paperEl.cloneNode(true) as HTMLElement;
+      // Capture the resume paper at full resolution
+      const canvas = await html2canvas(paperEl, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+      });
 
-      const copyComputedStyles = (orig: Element, copy: Element) => {
-        const computed = window.getComputedStyle(orig);
-        const copyEl = copy as HTMLElement;
-        const propsToCopy = [
-          'display', 'position', 'width', 'height', 'min-width', 'min-height',
-          'max-width', 'max-height', 'top', 'left', 'right', 'bottom',
-          'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
-          'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
-          'border', 'border-top', 'border-right', 'border-bottom', 'border-left',
-          'border-radius', 'border-top-left-radius', 'border-top-right-radius',
-          'border-bottom-left-radius', 'border-bottom-right-radius',
-          'background', 'background-color', 'background-image', 'background-size',
-          'background-position', 'background-repeat',
-          'color', 'font', 'font-family', 'font-size', 'font-weight', 'font-style',
-          'line-height', 'text-align', 'text-decoration', 'letter-spacing',
-          'flex', 'flex-direction', 'flex-wrap', 'justify-content', 'align-items',
-          'align-content', 'gap', 'row-gap', 'column-gap',
-          'grid', 'grid-template-columns', 'grid-template-rows', 'grid-gap',
-          'overflow', 'overflow-x', 'overflow-y',
-          'box-shadow', 'text-shadow', 'opacity', 'visibility',
-          'transform', 'transform-origin', 'transition',
-          'list-style', 'list-style-type', 'list-style-position',
-        ];
-        for (const prop of propsToCopy) {
-          const value = computed.getPropertyValue(prop);
-          if (value && value !== 'initial' && value !== 'none' && value !== 'auto' && value !== 'normal' && value !== '0px') {
-            copyEl.style.setProperty(prop, value);
-          }
-        }
-        for (let i = 0; i < orig.children.length; i++) {
-          if (copy.children[i]) {
-            copyComputedStyles(orig.children[i], copy.children[i]);
-          }
-        }
-      };
-      copyComputedStyles(paperEl, clone);
+      // Restore original styles
+      wrapper.style.transform = originalTransform;
+      wrapper.style.width = originalWidth;
+      wrapper.style.transformOrigin = originalOrigin;
 
-      // Force A4 dimensions and absolute positioning to prevent offset
-      clone.style.width = '210mm';
-      clone.style.height = '297mm';
-      clone.style.maxWidth = '210mm';
-      clone.style.maxHeight = '297mm';
-      clone.style.minWidth = '210mm';
-      clone.style.minHeight = '297mm';
-      clone.style.overflow = 'hidden';
-      clone.style.position = 'absolute';
-      clone.style.top = '0';
-      clone.style.left = '0';
-      clone.style.transform = 'none';
-      clone.style.margin = '0';
-      clone.style.padding = '0';
-      clone.style.border = 'none';
-      clone.style.boxShadow = 'none';
+      // Generate PDF
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+      });
 
-      doc.open();
-      doc.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="UTF-8">
-          <title>${data.basicInfo.name || '简历'} - 导出</title>
-          <style>
-            ${allCss}
-            @page { size: A4; margin: 0; }
-            html, body {
-              width: 210mm;
-              height: 297mm;
-              margin: 0 !important;
-              padding: 0 !important;
-              overflow: hidden;
-              background: white;
-              -webkit-print-color-adjust: exact !important;
-              print-color-adjust: exact !important;
-              color-adjust: exact !important;
-            }
-            .resume-paper {
-              position: absolute !important;
-              top: 0 !important;
-              left: 0 !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              width: 210mm !important;
-              height: 297mm !important;
-              box-shadow: none !important;
-            }
-          </style>
-        </head>
-        <body>
-          ${clone.outerHTML}
-        </body>
-        </html>
-      `);
-      doc.close();
-
-      // Wait for fonts and images
-      await new Promise((r) => setTimeout(r, 800));
-
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-
-      // Clean up after print dialog closes
-      setTimeout(() => {
-        if (document.body.contains(iframe)) {
-          document.body.removeChild(iframe);
-        }
-      }, 2000);
+      const imgData = canvas.toDataURL('image/png');
+      pdf.addImage(imgData, 'PNG', 0, 0, 210, 297);
+      pdf.save(`${data.basicInfo.name || '简历'}.pdf`);
     } catch (err) {
       console.error('PDF export failed:', err);
       alert('导出失败，请重试');
