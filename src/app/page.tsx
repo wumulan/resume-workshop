@@ -8,6 +8,7 @@ import {
   TemplateType,
   ModuleVisibility,
   createDefaultResumeData,
+  createMockResumeData,
   generateId,
   DEFAULT_MODULE_ORDER,
   DEFAULT_MODULE_VISIBILITY,
@@ -35,7 +36,7 @@ const TABS: { id: TabId; label: string; section?: ResumeSection }[] = [
 ];
 
 export default function Home() {
-  const [data, setData] = useState<ResumeData>(createDefaultResumeData);
+  const [data, setData] = useState<ResumeData>(createMockResumeData);
   const [loaded, setLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>("basicInfo");
   const [optimizing, setOptimizing] = useState<ResumeSection | null>(null);
@@ -91,7 +92,38 @@ export default function Home() {
           try {
             const parsed = JSON.parse(payload);
             if (parsed.type === "optimized" && parsed.data) {
-              setData((prev) => ({ ...prev, ...parsed.data }));
+              setData((prev) => {
+                const newData = { ...prev };
+                for (const [key, value] of Object.entries(parsed.data)) {
+                  if (key === "basicInfo" && typeof value === "object" && value !== null) {
+                    // Merge basicInfo fields, ensuring no undefined values
+                    newData.basicInfo = {
+                      ...prev.basicInfo,
+                      ...Object.fromEntries(
+                        Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined && v !== null)
+                      ),
+                    };
+                  } else if (key === "workExperience" && Array.isArray(value)) {
+                    newData.workExperience = value.map((item: Record<string, unknown>, idx: number) => ({
+                      ...prev.workExperience[idx],
+                      ...item,
+                    }));
+                  } else if (key === "projects" && Array.isArray(value)) {
+                    newData.projects = value.map((item: Record<string, unknown>, idx: number) => ({
+                      ...prev.projects[idx],
+                      ...item,
+                    }));
+                  } else if (key === "education" && Array.isArray(value)) {
+                    newData.education = value.map((item: Record<string, unknown>, idx: number) => ({
+                      ...prev.education[idx],
+                      ...item,
+                    }));
+                  } else if (key === "skills" && Array.isArray(value)) {
+                    newData.skills = value as string[];
+                  }
+                }
+                return newData;
+              });
             }
           } catch {
             // skip non-JSON lines
@@ -266,7 +298,27 @@ export default function Home() {
           <h1 className="text-[16px] font-bold text-[#1A1A1A] tracking-wide">
             简历工坊
           </h1>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            {/* Template quick switch */}
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] text-[#6B7280]">模板：</span>
+              <div className="flex gap-1">
+                {(Object.entries(TEMPLATE_LABELS) as [TemplateType, string][]).map(([type, label]) => (
+                  <button
+                    key={type}
+                    onClick={() => handleTemplateChange(type)}
+                    className={`h-6 px-2 text-[10px] rounded transition-all duration-200 ${
+                      data.template === type
+                        ? "bg-[#2A6F6F] text-white font-medium"
+                        : "bg-[#F0EEEA] text-[#6B7280] hover:bg-[#E8E6E1]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="w-px h-5 bg-[#E8E6E1]" />
             <button
               onClick={() => handleOptimize("basicInfo")}
               disabled={!!optimizing}
@@ -311,21 +363,6 @@ export default function Home() {
 
           {/* Form content */}
           <div className="flex-1 overflow-y-auto pr-1 pb-8">
-            {/* AI optimize button per section */}
-            {currentTabSection && (
-              <div className="mb-4 flex items-center gap-2">
-                <button
-                  onClick={() => handleOptimize(currentTabSection)}
-                  disabled={!!optimizing}
-                  className="h-7 px-3 text-[11px] font-medium rounded-md bg-[#2A6F6F]/10 text-[#2A6F6F] hover:bg-[#2A6F6F]/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1"
-                >
-                  <span className="text-[9px]">&#10024;</span>
-                  {optimizing === currentTabSection ? "优化中..." : "AI 优化此模块"}
-                </button>
-                <span className="text-[10px] text-[#9CA3AF]">自动提取亮点、优化措辞</span>
-              </div>
-            )}
-
             {activeTab === "basicInfo" && (
               <BasicInfoForm data={data.basicInfo} onChange={handleBasicInfoChange} />
             )}
@@ -356,6 +393,22 @@ export default function Home() {
             {activeTab === "skills" && (
               <SkillsForm data={data.skills} onChange={handleSkillsChange} />
             )}
+
+            {/* AI optimize button at bottom of each form section */}
+            {currentTabSection && (
+              <div className="mt-6 pt-4 border-t border-[#E8E6E1] flex items-center gap-2">
+                <button
+                  onClick={() => handleOptimize(currentTabSection)}
+                  disabled={!!optimizing}
+                  className="h-8 px-4 text-[12px] font-medium rounded-md bg-[#2A6F6F]/10 text-[#2A6F6F] hover:bg-[#2A6F6F]/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+                >
+                  <span className="text-[10px]">&#10024;</span>
+                  {optimizing === currentTabSection ? "AI 优化中..." : "AI 优化此模块"}
+                </button>
+                <span className="text-[11px] text-[#9CA3AF]">自动提取亮点、优化措辞</span>
+              </div>
+            )}
+
             {activeTab === "layout" && (
               <div className="space-y-6">
                 {/* Template selection */}

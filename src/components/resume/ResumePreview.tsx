@@ -59,9 +59,11 @@ function SectionTitle({ children, template }: { children: React.ReactNode; templ
     );
   }
   if (template === "minimal") {
-    <h2 className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#1A1A1A] mb-2">
-      {children}
-    </h2>;
+    return (
+      <h2 className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#1A1A1A] mb-2">
+        {children}
+      </h2>
+    );
   }
   if (template === "professional") {
     return (

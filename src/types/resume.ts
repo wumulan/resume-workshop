@@ -109,6 +109,92 @@ export function createDefaultResumeData(): ResumeData {
   };
 }
 
+/** Mock data for demo purposes */
+export function createMockResumeData(): ResumeData {
+  return {
+    basicInfo: {
+      name: "张明远",
+      title: "高级前端工程师",
+      phone: "138-0000-8888",
+      email: "zhangmingyuan@email.com",
+      location: "北京市",
+      website: "github.com/zhangmingyuan",
+      summary: "拥有5年前端开发经验，精通 React/Vue 技术栈，主导过多个中大型 Web 产品的架构设计与性能优化。擅长组件化开发与前端工程化建设，具备优秀的跨团队协作能力。",
+      avatar: "",
+    },
+    education: [
+      {
+        id: "edu_mock_1",
+        school: "北京大学",
+        degree: "硕士",
+        major: "计算机科学与技术",
+        startDate: "2016.09",
+        endDate: "2019.06",
+        description: "GPA 3.8/4.0，获国家奖学金，发表 SCI 论文 2 篇",
+      },
+      {
+        id: "edu_mock_2",
+        school: "浙江大学",
+        degree: "本科",
+        major: "软件工程",
+        startDate: "2012.09",
+        endDate: "2016.06",
+        description: "专业排名 Top 5%，获校级优秀毕业生",
+      },
+    ],
+    workExperience: [
+      {
+        id: "work_mock_1",
+        company: "字节跳动",
+        position: "高级前端工程师",
+        startDate: "2021.03",
+        endDate: "至今",
+        description: "主导抖音 Web 端核心模块架构设计与开发，支撑亿级日活用户访问，首屏加载速度提升 35%\n推动前端工程化建设，搭建统一组件库覆盖 80% 业务场景，人均开发效率提升 28%\n建立前端监控体系，线上 Crash 率从 0.8% 降低至 0.2%",
+      },
+      {
+        id: "work_mock_2",
+        company: "阿里巴巴",
+        position: "前端工程师",
+        startDate: "2019.07",
+        endDate: "2021.02",
+        description: "负责淘宝营销活动页面的开发与优化，参与双十一主会场前端方案设计\n实现可视化搭建系统，运营页面产出效率提升 60%，减少研发投入 40%",
+      },
+    ],
+    projects: [
+      {
+        id: "proj_mock_1",
+        name: "抖音 Web 端性能优化",
+        role: "核心开发",
+        startDate: "2022.01",
+        endDate: "2022.06",
+        description: "针对抖音 Web 端首屏加载慢、交互卡顿等性能瓶颈进行全面优化",
+        highlights: [
+          "首屏 LCP 从 3.2s 降至 1.8s，性能评分提升 45%",
+          "引入 SSR + 流式渲染方案，TTFB 降低 60%",
+          "建设性能监控看板，实现性能指标实时追踪",
+        ],
+      },
+      {
+        id: "proj_mock_2",
+        name: "企业级组件库建设",
+        role: "技术负责人",
+        startDate: "2021.06",
+        endDate: "2022.12",
+        description: "从零搭建企业级前端组件库，覆盖 50+ 通用组件",
+        highlights: [
+          "组件库覆盖 80% 业务场景，减少重复开发",
+          "建立自动化测试体系，测试覆盖率达 92%",
+          "配套完善文档站与在线示例，团队采纳率 100%",
+        ],
+      },
+    ],
+    skills: ["React", "TypeScript", "Vue.js", "Next.js", "Node.js", "Webpack", "Vite", "Tailwind CSS", "Git", "性能优化"],
+    moduleOrder: [...DEFAULT_MODULE_ORDER],
+    moduleVisibility: { ...DEFAULT_MODULE_VISIBILITY },
+    template: "classic",
+  };
+}
+
 export function generateId(): string {
   return Math.random().toString(36).substring(2, 10);
 }
