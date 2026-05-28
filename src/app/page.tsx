@@ -23,8 +23,6 @@ import { ProjectForm } from "@/components/resume/ProjectForm";
 import { SkillsForm } from "@/components/resume/SkillsForm";
 import { ResumePreview } from "@/components/resume/ResumePreview";
 import { ModuleSorter } from "@/components/resume/ModuleSorter";
-import html2canvas from "html2canvas-pro";
-import { jsPDF } from "jspdf";
 
 type TabId = "basicInfo" | "education" | "workExperience" | "projects" | "skills" | "layout";
 
@@ -155,6 +153,7 @@ export default function Home() {
       iframe.style.top = '0';
       iframe.style.width = '210mm';
       iframe.style.height = '297mm';
+      iframe.style.border = 'none';
       document.body.appendChild(iframe);
 
       const doc = iframe.contentDocument || iframe.contentWindow?.document;
@@ -215,7 +214,7 @@ export default function Home() {
       };
       copyComputedStyles(paperEl, clone);
 
-      // Force A4 dimensions on the clone
+      // Force A4 dimensions and absolute positioning to prevent offset
       clone.style.width = '210mm';
       clone.style.height = '297mm';
       clone.style.maxWidth = '210mm';
@@ -223,9 +222,14 @@ export default function Home() {
       clone.style.minWidth = '210mm';
       clone.style.minHeight = '297mm';
       clone.style.overflow = 'hidden';
-      clone.style.position = 'relative';
+      clone.style.position = 'absolute';
+      clone.style.top = '0';
+      clone.style.left = '0';
       clone.style.transform = 'none';
       clone.style.margin = '0';
+      clone.style.padding = '0';
+      clone.style.border = 'none';
+      clone.style.boxShadow = 'none';
 
       doc.open();
       doc.write(`
@@ -235,18 +239,29 @@ export default function Home() {
           <meta charset="UTF-8">
           <title>${data.basicInfo.name || '简历'} - 导出</title>
           <style>
+            ${allCss}
             @page { size: A4; margin: 0; }
-            * { margin: 0; padding: 0; box-sizing: border-box; }
             html, body {
               width: 210mm;
               height: 297mm;
+              margin: 0 !important;
+              padding: 0 !important;
               overflow: hidden;
               background: white;
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
               color-adjust: exact !important;
             }
-            ${allCss}
+            .resume-paper {
+              position: absolute !important;
+              top: 0 !important;
+              left: 0 !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              width: 210mm !important;
+              height: 297mm !important;
+              box-shadow: none !important;
+            }
           </style>
         </head>
         <body>
@@ -421,6 +436,7 @@ export default function Home() {
   // ==================== AI Optimize button for tab ====================
 
   const currentTabSection = TABS.find((t) => t.id === activeTab)?.section;
+  const globalOptimizeSection: ResumeSection = currentTabSection || "basicInfo";
 
   // ==================== Render ====================
 
@@ -454,7 +470,7 @@ export default function Home() {
             </div>
             <div className="w-px h-5 bg-[#E8E6E1]" />
             <button
-              onClick={() => handleOptimize("basicInfo")}
+              onClick={() => handleOptimize(globalOptimizeSection)}
               disabled={!!optimizing}
               className="h-8 px-4 text-[12px] font-medium rounded-md bg-[#2A6F6F] text-white hover:bg-[#235858] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
             >
@@ -537,7 +553,7 @@ export default function Home() {
               <div className="mt-6 pt-4 border-t border-[#E8E6E1] flex items-center gap-2">
                 <button
                   onClick={() => handleOptimize(currentTabSection)}
-                  disabled={!!optimizing}
+                  disabled={optimizing === currentTabSection}
                   className="h-8 px-4 text-[12px] font-medium rounded-md bg-[#2A6F6F]/10 text-[#2A6F6F] hover:bg-[#2A6F6F]/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
                 >
                   <span className="text-[10px]">&#10024;</span>
