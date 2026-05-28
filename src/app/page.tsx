@@ -23,6 +23,8 @@ import { ProjectForm } from "@/components/resume/ProjectForm";
 import { SkillsForm } from "@/components/resume/SkillsForm";
 import { ResumePreview } from "@/components/resume/ResumePreview";
 import { ModuleSorter } from "@/components/resume/ModuleSorter";
+import html2canvas from "html2canvas-pro";
+import { jsPDF } from "jspdf";
 
 type TabId = "basicInfo" | "education" | "workExperience" | "projects" | "skills" | "layout";
 
@@ -40,6 +42,7 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>("basicInfo");
   const [optimizing, setOptimizing] = useState<ResumeSection | null>(null);
+  const [exporting, setExporting] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
 
   // Load from localStorage on mount
@@ -140,10 +143,84 @@ export default function Home() {
   // ==================== PDF 导出 ====================
 
   const handleExportPDF = useCallback(async () => {
-    // Use browser print for pixel-perfect PDF output
-    // The @media print CSS will hide everything except .resume-paper
-    window.print();
-  }, []);
+    const paperEl = document.querySelector('.resume-paper') as HTMLElement | null;
+    if (!paperEl) return;
+
+    setExporting(true);
+    try {
+      // 1. Save original styles
+      const origWidth = paperEl.style.width;
+      const origHeight = paperEl.style.height;
+      const origPosition = paperEl.style.position;
+      const origLeft = paperEl.style.left;
+      const origTop = paperEl.style.top;
+      const origZIndex = paperEl.style.zIndex;
+      const origOverflow = paperEl.style.overflow;
+      const origTransform = paperEl.style.transform;
+      const origAspectRatio = paperEl.style.aspectRatio;
+
+      // 2. Set to exact A4 pixel size for capture
+      // A4 = 210mm x 297mm @ 96dpi = 794px x 1123px
+      paperEl.style.width = '794px';
+      paperEl.style.height = '1123px';
+      paperEl.style.position = 'fixed';
+      paperEl.style.left = '-9999px';
+      paperEl.style.top = '0';
+      paperEl.style.zIndex = '-1';
+      paperEl.style.overflow = 'hidden';
+      paperEl.style.aspectRatio = 'auto';
+
+      // Remove any parent scale transform that distorts the capture
+      const scaleWrapper = paperEl.parentElement;
+      const origParentTransform = scaleWrapper?.style.transform || '';
+      const origParentTransformOrigin = scaleWrapper?.style.transformOrigin || '';
+      if (scaleWrapper) {
+        scaleWrapper.style.transform = 'none';
+        scaleWrapper.style.transformOrigin = 'top left';
+      }
+
+      // Wait for layout to settle
+      await new Promise((r) => setTimeout(r, 300));
+
+      // 3. Capture with html2canvas
+      const canvas = await html2canvas(paperEl, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#FFFFFF',
+        logging: false,
+        width: 794,
+        height: 1123,
+      });
+
+      // 4. Restore original styles
+      paperEl.style.width = origWidth;
+      paperEl.style.height = origHeight;
+      paperEl.style.position = origPosition;
+      paperEl.style.left = origLeft;
+      paperEl.style.top = origTop;
+      paperEl.style.zIndex = origZIndex;
+      paperEl.style.overflow = origOverflow;
+      paperEl.style.transform = origTransform;
+      paperEl.style.aspectRatio = origAspectRatio;
+      if (scaleWrapper) {
+        scaleWrapper.style.transform = origParentTransform;
+        scaleWrapper.style.transformOrigin = origParentTransformOrigin;
+      }
+
+      // 5. Generate PDF
+      const imgData = canvas.toDataURL('image/jpeg', 0.95);
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const pdfWidth = 210;
+      const pdfHeight = 297;
+      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save(`${data.basicInfo.name || '简历'}.pdf`);
+    } catch (err) {
+      console.error('PDF export failed:', err);
+    } finally {
+      setExporting(false);
+    }
+  }, [data.basicInfo.name]);
   // ==================== BasicInfo handlers ====================
 
   const handleBasicInfoChange = useCallback((field: string, value: string) => {
@@ -299,10 +376,11 @@ export default function Home() {
             </button>
             <button
               onClick={handleExportPDF}
-              className="h-8 px-4 text-[12px] font-medium rounded-md bg-[#D4940A] text-white hover:bg-[#B87D08] transition-colors flex items-center gap-1.5"
+              disabled={exporting}
+              className="h-8 px-4 text-[12px] font-medium rounded-md bg-[#D4940A] text-white hover:bg-[#B87D08] transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <span className="text-[10px]">&#8681;</span>
-              导出 PDF
+              {exporting ? "导出中..." : "导出 PDF"}
             </button>
           </div>
         </div>
