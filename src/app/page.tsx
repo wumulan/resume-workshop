@@ -140,62 +140,10 @@ export default function Home() {
   // ==================== PDF 导出 ====================
 
   const handleExportPDF = useCallback(async () => {
-    if (!previewRef.current) return;
-    const element = previewRef.current.querySelector(".resume-paper");
-    if (!element) return;
-
-    try {
-      const html2canvas = (await import("html2canvas-pro")).default;
-      const { jsPDF } = await import("jspdf");
-
-      // Temporarily remove the scale transform and set fixed A4 width for accurate capture
-      const wrapper = document.getElementById("resume-scale-wrapper");
-      const originalTransform = wrapper?.style.transform || "";
-      const originalWidth = wrapper?.style.width || "";
-      const el = element as HTMLElement;
-      const originalElWidth = el.style.width;
-      
-      if (wrapper) {
-        wrapper.style.transform = "none";
-        wrapper.style.width = "100%";
-      }
-      // Set fixed A4 width (794px ≈ 210mm at 96dpi) for consistent capture
-      el.style.width = "794px";
-
-      // Wait for re-render
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-
-      const canvas = await html2canvas(el, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: "#FFFFFF",
-        width: 794,
-      });
-
-      // Restore
-      if (wrapper) {
-        wrapper.style.transform = originalTransform;
-        wrapper.style.width = originalWidth;
-      }
-      el.style.width = originalElWidth;
-
-      const imgData = canvas.toDataURL("image/png");
-      const pdf = new jsPDF("p", "mm", "a4");
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = pdf.internal.pageSize.getHeight();
-
-      // Single page A4
-      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
-
-      const fileName = data.basicInfo.name ? `${data.basicInfo.name}-简历.pdf` : "简历.pdf";
-      pdf.save(fileName);
-    } catch (err) {
-      console.error("PDF export failed:", err);
-    }
-  }, [data.basicInfo.name]);
-
+    // Use browser print for pixel-perfect PDF output
+    // The @media print CSS will hide everything except .resume-paper
+    window.print();
+  }, []);
   // ==================== BasicInfo handlers ====================
 
   const handleBasicInfoChange = useCallback((field: string, value: string) => {

@@ -25,46 +25,43 @@ export function BasicInfoForm({ data, onChange }: BasicInfoFormProps) {
 
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const result = ev.target?.result as string;
-      if (typeof result !== "string" || !result.startsWith("data:")) return;
-      
-      // Resize avatar via canvas to reduce size
-      const img = new window.Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        try {
-          const canvas = document.createElement("canvas");
-          const maxSize = 150; // small enough for localStorage
-          canvas.width = maxSize;
-          canvas.height = maxSize;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
+      const result = ev.target?.result;
+      if (typeof result === "string" && result.startsWith("data:")) {
+        // Resize avatar via canvas to reduce localStorage size
+        const img = document.createElement("img");
+        img.onload = () => {
+          try {
+            const canvas = document.createElement("canvas");
+            const maxSize = 150;
+            canvas.width = maxSize;
+            canvas.height = maxSize;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+              onChange("avatar", result);
+              return;
+            }
+            // Center crop to square
+            const minDim = Math.min(img.naturalWidth, img.naturalHeight);
+            const sx = (img.naturalWidth - minDim) / 2;
+            const sy = (img.naturalHeight - minDim) / 2;
+            ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, maxSize, maxSize);
+            const compressed = canvas.toDataURL("image/jpeg", 0.7);
+            onChange("avatar", compressed);
+          } catch {
+            // Canvas tainted - use original data URL directly
             onChange("avatar", result);
-            return;
           }
-
-          // Center crop to square
-          const minDim = Math.min(img.width, img.height);
-          const sx = (img.width - minDim) / 2;
-          const sy = (img.height - minDim) / 2;
-          ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, maxSize, maxSize);
-          const compressed = canvas.toDataURL("image/jpeg", 0.75);
-          onChange("avatar", compressed);
-        } catch {
-          // Canvas tainted - use original data URL
+        };
+        img.onerror = () => {
+          // Image load failed - use original data URL directly
           onChange("avatar", result);
-        }
-      };
-      img.onerror = () => {
-        // If image fails to load from data URL, try using original
-        onChange("avatar", result);
-      };
-      img.src = result;
-    };
-    reader.onerror = () => {
-      // FileReader failed
+        };
+        img.src = result;
+      }
     };
     reader.readAsDataURL(file);
+    // Reset input so the same file can be re-selected
+    e.target.value = "";
   };
 
   const removeAvatar = () => {
@@ -83,8 +80,7 @@ export function BasicInfoForm({ data, onChange }: BasicInfoFormProps) {
       <div className="flex items-center gap-4">
         <div className="relative group">
           <div
-            onClick={() => fileInputRef.current?.click()}
-            className="w-16 h-16 rounded-full border-2 border-dashed border-[#E8E6E1] bg-[#FAFAF8] flex items-center justify-center cursor-pointer overflow-hidden hover:border-[#2A6F6F]/50 transition-colors"
+            className="w-16 h-16 rounded-full border-2 border-dashed border-[#E8E6E1] bg-[#FAFAF8] flex items-center justify-center overflow-hidden hover:border-[#2A6F6F]/50 transition-colors"
           >
             {data.avatar ? (
               <img src={data.avatar} alt="头像" className="w-full h-full object-cover" />
@@ -94,8 +90,8 @@ export function BasicInfoForm({ data, onChange }: BasicInfoFormProps) {
           </div>
           {data.avatar && (
             <button
-              onClick={removeAvatar}
-              className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#EF4444] text-white flex items-center justify-center shadow-sm hover:bg-[#DC2626] transition-colors"
+              onClick={(e) => { e.stopPropagation(); removeAvatar(); }}
+              className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#EF4444] text-white flex items-center justify-center shadow-sm hover:bg-[#DC2626] transition-colors z-10"
             >
               <X className="w-3 h-3" />
             </button>
@@ -109,14 +105,14 @@ export function BasicInfoForm({ data, onChange }: BasicInfoFormProps) {
         </div>
         <div>
           <p className="text-sm font-medium text-[#1A1A1A]">头像</p>
-          <p className="text-xs text-[#9CA3AF]">点击上传，支持 JPG/PNG，2MB 以内</p>
+          <p className="text-xs text-[#9CA3AF]">点击上传，支持 JPG/PNG，5MB 以内</p>
         </div>
         <input
           ref={fileInputRef}
           type="file"
           accept="image/jpeg,image/png,image/webp"
           onChange={handleAvatarUpload}
-          className="hidden"
+          className="sr-only"
         />
       </div>
 
