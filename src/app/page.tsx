@@ -144,34 +144,56 @@ export default function Home() {
     const element = previewRef.current.querySelector(".resume-paper");
     if (!element) return;
 
-    const html2canvas = (await import("html2canvas-pro")).default;
-    const { jsPDF } = await import("jspdf");
+    try {
+      const html2canvas = (await import("html2canvas-pro")).default;
+      const { jsPDF } = await import("jspdf");
 
-    const canvas = await html2canvas(element as HTMLElement, {
-      scale: 2,
-      useCORS: true,
-      logging: false,
-      backgroundColor: "#FFFFFF",
-    });
+      // Temporarily remove the scale transform and set fixed A4 width for accurate capture
+      const wrapper = document.getElementById("resume-scale-wrapper");
+      const originalTransform = wrapper?.style.transform || "";
+      const originalWidth = wrapper?.style.width || "";
+      const el = element as HTMLElement;
+      const originalElWidth = el.style.width;
+      
+      if (wrapper) {
+        wrapper.style.transform = "none";
+        wrapper.style.width = "100%";
+      }
+      // Set fixed A4 width (794px ≈ 210mm at 96dpi) for consistent capture
+      el.style.width = "794px";
 
-    const imgData = canvas.toDataURL("image/png");
-    const pdf = new jsPDF("p", "mm", "a4");
-    const pdfWidth = pdf.internal.pageSize.getWidth();
-    const pdfHeight = pdf.internal.pageSize.getHeight();
+      // Wait for re-render
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
-    // Handle multi-page: if content exceeds one A4 page
-    const imgWidth = canvas.width;
-    const imgHeight = canvas.height;
-    const ratio = pdfWidth / imgWidth;
-    const totalPdfPages = Math.ceil(imgHeight * ratio / pdfHeight);
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        backgroundColor: "#FFFFFF",
+        width: 794,
+      });
 
-    for (let page = 0; page < totalPdfPages; page++) {
-      if (page > 0) pdf.addPage();
-      pdf.addImage(imgData, "PNG", 0, -(page * pdfHeight), pdfWidth, imgHeight * ratio);
+      // Restore
+      if (wrapper) {
+        wrapper.style.transform = originalTransform;
+        wrapper.style.width = originalWidth;
+      }
+      el.style.width = originalElWidth;
+
+      const imgData = canvas.toDataURL("image/png");
+      const pdf = new jsPDF("p", "mm", "a4");
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = pdf.internal.pageSize.getHeight();
+
+      // Single page A4
+      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
+
+      const fileName = data.basicInfo.name ? `${data.basicInfo.name}-简历.pdf` : "简历.pdf";
+      pdf.save(fileName);
+    } catch (err) {
+      console.error("PDF export failed:", err);
     }
-
-    const fileName = data.basicInfo.name ? `${data.basicInfo.name}-简历.pdf` : "简历.pdf";
-    pdf.save(fileName);
   }, [data.basicInfo.name]);
 
   // ==================== BasicInfo handlers ====================
@@ -473,7 +495,7 @@ export default function Home() {
               </span>
             </div>
             <div className="overflow-auto rounded-lg" style={{ maxHeight: "calc(100vh - 120px)" }}>
-              <div className="transform origin-top-left" style={{ scale: "0.72", transformOrigin: "top left" }}>
+              <div id="resume-scale-wrapper" style={{ transform: "scale(0.72)", transformOrigin: "top left", width: "138.9%" }}>
                 <ResumePreview data={data} />
               </div>
             </div>

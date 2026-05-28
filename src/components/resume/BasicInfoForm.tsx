@@ -21,29 +21,48 @@ export function BasicInfoForm({ data, onChange }: BasicInfoFormProps) {
 
     // Validate file
     if (!file.type.startsWith("image/")) return;
-    if (file.size > 2 * 1024 * 1024) return; // 2MB limit
+    if (file.size > 5 * 1024 * 1024) return; // 5MB limit
 
     const reader = new FileReader();
     reader.onload = (ev) => {
       const result = ev.target?.result as string;
-      // Resize to reduce data size
-      const img = new Image();
+      if (typeof result !== "string" || !result.startsWith("data:")) return;
+      
+      // Resize avatar via canvas to reduce size
+      const img = new window.Image();
+      img.crossOrigin = "anonymous";
       img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const size = 200; // avatar size
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
+        try {
+          const canvas = document.createElement("canvas");
+          const maxSize = 150; // small enough for localStorage
+          canvas.width = maxSize;
+          canvas.height = maxSize;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            onChange("avatar", result);
+            return;
+          }
 
-        // Center crop
-        const minDim = Math.min(img.width, img.height);
-        const sx = (img.width - minDim) / 2;
-        const sy = (img.height - minDim) / 2;
-        ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
-        onChange("avatar", canvas.toDataURL("image/jpeg", 0.85));
+          // Center crop to square
+          const minDim = Math.min(img.width, img.height);
+          const sx = (img.width - minDim) / 2;
+          const sy = (img.height - minDim) / 2;
+          ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, maxSize, maxSize);
+          const compressed = canvas.toDataURL("image/jpeg", 0.75);
+          onChange("avatar", compressed);
+        } catch {
+          // Canvas tainted - use original data URL
+          onChange("avatar", result);
+        }
+      };
+      img.onerror = () => {
+        // If image fails to load from data URL, try using original
+        onChange("avatar", result);
       };
       img.src = result;
+    };
+    reader.onerror = () => {
+      // FileReader failed
     };
     reader.readAsDataURL(file);
   };

@@ -288,7 +288,7 @@ function Avatar({ src, size = 48, className = "" }: { src: string; size?: number
       src={src}
       alt="头像"
       className={`rounded-full object-cover shrink-0 ${className}`}
-      style={{ width: size, height: size }}
+      style={{ width: `${size}px`, height: `${size}px` }}
     />
   );
 }

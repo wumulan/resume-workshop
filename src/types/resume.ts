@@ -204,14 +204,19 @@ const STORAGE_KEY = "resume-workshop-data";
 
 export function saveToLocalStorage(data: ResumeData): void {
   try {
-    // Don't save avatar to localStorage (too large)
-    const dataToSave = {
-      ...data,
-      basicInfo: { ...data.basicInfo, avatar: "" },
-    };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
+    // Try saving with avatar first
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
-    // localStorage might be full or unavailable
+    // If quota exceeded, save without avatar
+    try {
+      const dataToSave = {
+        ...data,
+        basicInfo: { ...data.basicInfo, avatar: "" },
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
+    } catch {
+      // localStorage might be unavailable
+    }
   }
 }
 
@@ -224,7 +229,11 @@ export function loadFromLocalStorage(): ResumeData | null {
     return {
       ...createDefaultResumeData(),
       ...parsed,
-      basicInfo: { ...createDefaultResumeData().basicInfo, ...parsed.basicInfo, avatar: "" },
+      basicInfo: {
+        ...createDefaultResumeData().basicInfo,
+        ...parsed.basicInfo,
+        avatar: parsed.basicInfo?.avatar || "",
+      },
       moduleVisibility: { ...DEFAULT_MODULE_VISIBILITY, ...(parsed.moduleVisibility || {}) },
       moduleOrder: parsed.moduleOrder || [...DEFAULT_MODULE_ORDER],
     };
