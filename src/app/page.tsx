@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
+import { flushSync } from "react-dom";
 import {
   ResumeData,
   ResumeSection,
@@ -141,57 +142,86 @@ export default function Home() {
   // ==================== PDF 导出 ====================
 
   const handleExportPDF = useCallback(async () => {
+    const paper = resumePaperRef.current;
+    if (!paper) {
+      alert("简历预览区域未找到，请刷新页面后重试");
+      return;
+    }
+
+    // Double-check: ensure the ref element matches current template
+    const currentTemplate = data.template;
+    console.log("[PDF Export] Template in state:", currentTemplate);
+    console.log("[PDF Export] Ref element className:", paper.className);
+
     const html2canvas = (await import("html2canvas-pro")).default;
     const { jsPDF } = await import("jspdf");
 
-    const paper = resumePaperRef.current;
-    if (!paper) return;
+    // Wait for fonts to be ready before capturing
+    await document.fonts.ready;
 
-    const originalScrollY = window.scrollY;
-
-    // Clone the resume element into a hidden fixed-width container
-    // so it renders at exactly A4 width (794px) regardless of parent size
+    // Use visibility:hidden instead of off-screen positioning
+    // Some browsers don't fully render elements positioned far off-screen
     const hiddenContainer = document.createElement("div");
-    hiddenContainer.style.position = "fixed";
-    hiddenContainer.style.top = "-9999px";
-    hiddenContainer.style.left = "-9999px";
-    hiddenContainer.style.width = "794px";
-    hiddenContainer.style.zIndex = "-9999";
-    hiddenContainer.style.overflow = "hidden";
+    hiddenContainer.style.cssText = `
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 794px;
+      visibility: hidden;
+      z-index: -9999;
+      overflow: hidden;
+      background: white;
+    `;
     document.body.appendChild(hiddenContainer);
 
     const clone = paper.cloneNode(true) as HTMLElement;
-    clone.style.width = "794px";
-    clone.style.transform = "none";
-    clone.style.aspectRatio = "210 / 297";
+    // Remove id to avoid duplicates in the document
+    clone.removeAttribute("id");
+    clone.style.cssText = `
+      transform: none !important;
+      width: 794px !important;
+      max-width: 794px !important;
+      margin: 0 !important;
+      box-shadow: none !important;
+      overflow: hidden !important;
+    `;
     hiddenContainer.appendChild(clone);
 
-    // Wait a tick for layout
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Wait for layout to settle
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
 
-    const canvas = await html2canvas(clone, {
-      scale: 2,
-      useCORS: true,
-      allowTaint: true,
-      scrollX: 0,
-      scrollY: -window.scrollY,
-      width: 794,
-      windowWidth: 794,
-      backgroundColor: "#ffffff",
-    });
+    try {
+      const canvas = await html2canvas(clone, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: "#ffffff",
+        logging: false,
+        imageTimeout: 0,
+        scrollX: 0,
+        scrollY: 0,
+        x: 0,
+        y: 0,
+        width: 794,
+        height: 1123,
+        windowWidth: 794,
+        windowHeight: 1123,
+      });
 
-    document.body.removeChild(hiddenContainer);
+      const imgData = canvas.toDataURL("image/jpeg", 0.95);
 
-    const imgData = canvas.toDataURL("image/jpeg", 0.95);
+      const pdf = new jsPDF("p", "mm", "a4");
+      const pdfWidth = 210;
+      const pdfHeight = (canvas.height / canvas.width) * pdfWidth;
+      pdf.addImage(imgData, "JPEG", 0, 0, pdfWidth, pdfHeight);
 
-    const pdf = new jsPDF("p", "mm", "a4");
-    const pdfWidth = 210;
-    const pdfHeight = (canvas.height / canvas.width) * pdfWidth;
-    pdf.addImage(imgData, "JPEG", 0, 0, pdfWidth, pdfHeight);
-
-    const name = data.basicInfo.name || "简历";
-    pdf.save(`${name}_简历.pdf`);
-  }, [data.basicInfo.name]);
+      const name = data.basicInfo.name || "简历";
+      pdf.save(`${name}_简历.pdf`);
+    } finally {
+      document.body.removeChild(hiddenContainer);
+    }
+  }, [data.template, data.basicInfo.name]);
   // ==================== BasicInfo handlers ====================
 
   const handleBasicInfoChange = useCallback((field: string, value: string) => {
@@ -299,7 +329,9 @@ export default function Home() {
   }, []);
 
   const handleTemplateChange = useCallback((template: TemplateType) => {
-    setData((prev) => ({ ...prev, template }));
+    flushSync(() => {
+      setData((prev) => ({ ...prev, template }));
+    });
   }, []);
 
   // ==================== AI Optimize button for tab ====================
