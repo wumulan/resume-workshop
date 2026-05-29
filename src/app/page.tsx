@@ -148,51 +148,16 @@ export default function Home() {
       return;
     }
 
-    // Double-check: ensure the ref element matches current template
-    const currentTemplate = data.template;
-    console.log("[PDF Export] Template in state:", currentTemplate);
-    console.log("[PDF Export] Ref element className:", paper.className);
-
     const html2canvas = (await import("html2canvas-pro")).default;
     const { jsPDF } = await import("jspdf");
 
-    // Wait for fonts to be ready before capturing
     await document.fonts.ready;
 
-    // Use visibility:hidden instead of off-screen positioning
-    // Some browsers don't fully render elements positioned far off-screen
-    const hiddenContainer = document.createElement("div");
-    hiddenContainer.style.cssText = `
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 794px;
-      visibility: hidden;
-      z-index: -9999;
-      overflow: hidden;
-      background: white;
-    `;
-    document.body.appendChild(hiddenContainer);
-
-    const clone = paper.cloneNode(true) as HTMLElement;
-    // Remove id to avoid duplicates in the document
-    clone.removeAttribute("id");
-    clone.style.cssText = `
-      transform: none !important;
-      width: 794px !important;
-      max-width: 794px !important;
-      margin: 0 !important;
-      box-shadow: none !important;
-      overflow: hidden !important;
-    `;
-    hiddenContainer.appendChild(clone);
-
-    // Wait for layout to settle
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-
     try {
-      const canvas = await html2canvas(clone, {
+      // Use html2canvas's built-in document cloning via onclone.
+      // This avoids manual off-screen containers which can render blank
+      // in some browsers due to viewport culling.
+      const canvas = await html2canvas(paper, {
         scale: 2,
         useCORS: true,
         allowTaint: true,
@@ -204,10 +169,39 @@ export default function Home() {
         x: 0,
         y: 0,
         width: 794,
-        height: 1123,
         windowWidth: 794,
-        windowHeight: 1123,
+        onclone: (clonedDoc) => {
+          // Remove the scale transform from the preview wrapper so the
+          // resume renders at its natural A4 width inside the cloned document.
+          const scaleWrapper = clonedDoc.getElementById("resume-scale-wrapper");
+          if (scaleWrapper) {
+            scaleWrapper.style.transform = "none";
+            scaleWrapper.style.width = "auto";
+            scaleWrapper.style.transformOrigin = "";
+          }
+          // Ensure the resume paper itself renders at full A4 width.
+          const clonedPaper = clonedDoc.querySelector(".resume-paper") as HTMLElement | null;
+          if (clonedPaper) {
+            clonedPaper.style.transform = "none";
+            clonedPaper.style.width = "794px";
+            clonedPaper.style.maxWidth = "794px";
+            clonedPaper.style.margin = "0";
+            clonedPaper.style.boxShadow = "none";
+          }
+        },
       });
+
+      // Safety check: if canvas is blank (all white), fall back to browser print
+      const ctx = canvas.getContext("2d");
+      const pixelBuffer = ctx?.getImageData(0, 0, canvas.width, canvas.height).data;
+      const isBlank = pixelBuffer
+        ? !pixelBuffer.some((v) => v !== 255)
+        : false;
+      if (isBlank) {
+        alert("PDF生成异常，将尝试使用浏览器打印功能导出。请在弹出的打印对话框中选择「另存为PDF」");
+        window.print();
+        return;
+      }
 
       const imgData = canvas.toDataURL("image/jpeg", 0.95);
 
@@ -218,8 +212,9 @@ export default function Home() {
 
       const name = data.basicInfo.name || "简历";
       pdf.save(`${name}_简历.pdf`);
-    } finally {
-      document.body.removeChild(hiddenContainer);
+    } catch (err) {
+      console.error("PDF导出失败:", err);
+      alert("PDF导出失败，请重试");
     }
   }, [data.template, data.basicInfo.name]);
   // ==================== BasicInfo handlers ====================
