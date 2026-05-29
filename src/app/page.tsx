@@ -141,6 +141,19 @@ export default function Home() {
 
   // ==================== PDF 导出 ====================
 
+  const waitForImages = useCallback(async (root: HTMLElement) => {
+    const images = Array.from(root.querySelectorAll("img"));
+    await Promise.all(
+      images.map((img) => {
+        if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          img.onload = () => resolve();
+          img.onerror = () => resolve();
+        });
+      })
+    );
+  }, []);
+
   const handleExportPDF = useCallback(async () => {
     const paper = resumePaperRef.current;
     if (!paper) {
@@ -152,11 +165,12 @@ export default function Home() {
     const { jsPDF } = await import("jspdf");
 
     await document.fonts.ready;
+    await waitForImages(paper);
 
     try {
-      // Use html2canvas's built-in document cloning via onclone.
-      // This avoids manual off-screen containers which can render blank
-      // in some browsers due to viewport culling.
+      // 预览区外层使用了 scale(0.72)。直接截取会把缩放后的尺寸带入导出，
+      // 导致文字挤压、flex 宽度坍塌、头像等图片资源丢失。
+      // 这里在 html2canvas 的克隆文档中取消预览缩放，并锁定 A4 像素宽度导出。
       const canvas = await html2canvas(paper, {
         scale: 2,
         useCORS: true,
@@ -165,37 +179,39 @@ export default function Home() {
         logging: false,
         imageTimeout: 0,
         scrollX: 0,
-        scrollY: 0,
-        x: 0,
-        y: 0,
+        scrollY: -window.scrollY,
         width: 794,
+        height: 1123,
         windowWidth: 794,
-        onclone: (clonedDoc) => {
-          // Remove the scale transform from the preview wrapper so the
-          // resume renders at its natural A4 width inside the cloned document.
+        windowHeight: 1123,
+        onclone: async (clonedDoc) => {
           const scaleWrapper = clonedDoc.getElementById("resume-scale-wrapper");
           if (scaleWrapper) {
             scaleWrapper.style.transform = "none";
-            scaleWrapper.style.width = "auto";
-            scaleWrapper.style.transformOrigin = "";
+            scaleWrapper.style.transformOrigin = "top left";
+            scaleWrapper.style.width = "794px";
           }
-          // Ensure the resume paper itself renders at full A4 width.
+
           const clonedPaper = clonedDoc.querySelector(".resume-paper") as HTMLElement | null;
           if (clonedPaper) {
-            clonedPaper.style.transform = "none";
             clonedPaper.style.width = "794px";
+            clonedPaper.style.height = "1123px";
             clonedPaper.style.maxWidth = "794px";
+            clonedPaper.style.minWidth = "794px";
             clonedPaper.style.margin = "0";
             clonedPaper.style.boxShadow = "none";
+            clonedPaper.style.transform = "none";
           }
+
+          await clonedDoc.fonts.ready;
+          if (clonedPaper) await waitForImages(clonedPaper);
         },
       });
 
-      // Safety check: if canvas is blank (all white), fall back to browser print
       const ctx = canvas.getContext("2d");
       const pixelBuffer = ctx?.getImageData(0, 0, canvas.width, canvas.height).data;
       const isBlank = pixelBuffer
-        ? !pixelBuffer.some((v) => v !== 255)
+        ? !pixelBuffer.some((v, index) => index % 4 !== 3 && v !== 255)
         : false;
       if (isBlank) {
         alert("PDF生成异常，将尝试使用浏览器打印功能导出。请在弹出的打印对话框中选择「另存为PDF」");
@@ -203,12 +219,11 @@ export default function Home() {
         return;
       }
 
-      const imgData = canvas.toDataURL("image/jpeg", 0.95);
-
+      const imgData = canvas.toDataURL("image/png");
       const pdf = new jsPDF("p", "mm", "a4");
-      const pdfWidth = 210;
-      const pdfHeight = (canvas.height / canvas.width) * pdfWidth;
-      pdf.addImage(imgData, "JPEG", 0, 0, pdfWidth, pdfHeight);
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = pdf.internal.pageSize.getHeight();
+      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight, undefined, "FAST");
 
       const name = data.basicInfo.name || "简历";
       pdf.save(`${name}_简历.pdf`);
@@ -216,7 +231,7 @@ export default function Home() {
       console.error("PDF导出失败:", err);
       alert("PDF导出失败，请重试");
     }
-  }, [data.template, data.basicInfo.name]);
+  }, [data.basicInfo.name, waitForImages]);
   // ==================== BasicInfo handlers ====================
 
   const handleBasicInfoChange = useCallback((field: string, value: string) => {
