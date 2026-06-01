@@ -294,6 +294,7 @@ function Avatar({ src, size = 48, className = "" }: { src: string; size?: number
   if (!src) return null;
   return (
     <img
+      data-avatar-export="true"
       src={src}
       alt="头像"
       className={`rounded-full object-cover shrink-0 ${className}`}

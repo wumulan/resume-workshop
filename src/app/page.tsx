@@ -141,19 +141,6 @@ export default function Home() {
 
   // ==================== PDF 导出 ====================
 
-  const waitForImages = useCallback(async (root: HTMLElement) => {
-    const images = Array.from(root.querySelectorAll("img"));
-    await Promise.all(
-      images.map((img) => {
-        if (img.complete && img.naturalWidth > 0) return Promise.resolve();
-        return new Promise<void>((resolve) => {
-          img.onload = () => resolve();
-          img.onerror = () => resolve();
-        });
-      })
-    );
-  }, []);
-
   const handleExportPDF = useCallback(async () => {
     const paper = resumePaperRef.current;
     if (!paper) {
@@ -161,77 +148,30 @@ export default function Home() {
       return;
     }
 
-    const html2canvas = (await import("html2canvas-pro")).default;
-    const { jsPDF } = await import("jspdf");
-
     await document.fonts.ready;
-    await waitForImages(paper);
 
     try {
-      // 预览区外层使用了 scale(0.72)。直接截取会把缩放后的尺寸带入导出，
-      // 导致文字挤压、flex 宽度坍塌、头像等图片资源丢失。
-      // 这里在 html2canvas 的克隆文档中取消预览缩放，并锁定 A4 像素宽度导出。
-      const canvas = await html2canvas(paper, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        backgroundColor: "#ffffff",
-        logging: false,
-        imageTimeout: 0,
-        scrollX: 0,
-        scrollY: -window.scrollY,
-        width: 794,
-        height: 1123,
-        windowWidth: 794,
-        windowHeight: 1123,
-        onclone: async (clonedDoc) => {
-          const scaleWrapper = clonedDoc.getElementById("resume-scale-wrapper");
-          if (scaleWrapper) {
-            scaleWrapper.style.transform = "none";
-            scaleWrapper.style.transformOrigin = "top left";
-            scaleWrapper.style.width = "794px";
-          }
+      const printRoot = document.createElement("div");
+      printRoot.id = "resume-print-root";
+      printRoot.appendChild(paper.cloneNode(true));
+      document.body.classList.add("is-printing-resume");
+      document.body.appendChild(printRoot);
 
-          const clonedPaper = clonedDoc.querySelector(".resume-paper") as HTMLElement | null;
-          if (clonedPaper) {
-            clonedPaper.style.width = "794px";
-            clonedPaper.style.height = "1123px";
-            clonedPaper.style.maxWidth = "794px";
-            clonedPaper.style.minWidth = "794px";
-            clonedPaper.style.margin = "0";
-            clonedPaper.style.boxShadow = "none";
-            clonedPaper.style.transform = "none";
-          }
+      const cleanup = () => {
+        printRoot.remove();
+        document.body.classList.remove("is-printing-resume");
+        window.removeEventListener("afterprint", cleanup);
+      };
+      window.addEventListener("afterprint", cleanup);
 
-          await clonedDoc.fonts.ready;
-          if (clonedPaper) await waitForImages(clonedPaper);
-        },
-      });
-
-      const ctx = canvas.getContext("2d");
-      const pixelBuffer = ctx?.getImageData(0, 0, canvas.width, canvas.height).data;
-      const isBlank = pixelBuffer
-        ? !pixelBuffer.some((v, index) => index % 4 !== 3 && v !== 255)
-        : false;
-      if (isBlank) {
-        alert("PDF生成异常，将尝试使用浏览器打印功能导出。请在弹出的打印对话框中选择「另存为PDF」");
-        window.print();
-        return;
-      }
-
-      const imgData = canvas.toDataURL("image/png");
-      const pdf = new jsPDF("p", "mm", "a4");
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = pdf.internal.pageSize.getHeight();
-      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight, undefined, "FAST");
-
-      const name = data.basicInfo.name || "简历";
-      pdf.save(`${name}_简历.pdf`);
+      // 使用浏览器原生打印导出，避免 html2canvas 对中文字符间距、flex 布局、头像 DataURL 的兼容问题。
+      window.print();
+      window.setTimeout(cleanup, 1000);
     } catch (err) {
       console.error("PDF导出失败:", err);
       alert("PDF导出失败，请重试");
     }
-  }, [data.basicInfo.name, waitForImages]);
+  }, []);
   // ==================== BasicInfo handlers ====================
 
   const handleBasicInfoChange = useCallback((field: string, value: string) => {
@@ -532,7 +472,7 @@ export default function Home() {
                 {TEMPLATE_LABELS[data.template]}模板
               </span>
             </div>
-            <div className="overflow-auto rounded-lg" style={{ maxHeight: "calc(100vh - 120px)" }}>
+            <div id="resume-print-area" className="overflow-auto rounded-lg" style={{ maxHeight: "calc(100vh - 120px)" }}>
               <div id="resume-scale-wrapper" style={{ transform: "scale(0.72)", transformOrigin: "top left", width: "138.9%" }}>
                 <ResumePreview data={data} paperRef={resumePaperRef} />
               </div>
