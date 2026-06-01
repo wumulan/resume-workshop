@@ -165,6 +165,7 @@ export default function Home() {
       window.addEventListener("afterprint", cleanup);
 
       // 使用浏览器原生打印导出，避免 html2canvas 对中文字符间距、flex 布局、头像 DataURL 的兼容问题。
+      window.scrollTo(0, 0);
       window.print();
       window.setTimeout(cleanup, 1000);
     } catch (err) {
