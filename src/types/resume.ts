@@ -199,6 +199,78 @@ export function generateId(): string {
   return Math.random().toString(36).substring(2, 10);
 }
 
+// ==================== Version Management ====================
+
+export interface ResumeVersion {
+  id: string;
+  timestamp: number;
+  label: string;
+  data: ResumeData;
+  source: "manual" | "ai" | "auto";
+}
+
+export const VERSIONS_STORAGE_KEY = "resume-workshop-versions";
+export const VERSION_LIMIT_KEY = "resume-workshop-version-limit";
+
+export function getVersionLimit(): number {
+  try {
+    const saved = localStorage.getItem(VERSION_LIMIT_KEY);
+    if (!saved) return 5;
+    const parsed = parseInt(saved, 10);
+    return isNaN(parsed) ? 5 : Math.min(Math.max(parsed, 1), 20);
+  } catch {
+    return 5;
+  }
+}
+
+export function setVersionLimit(limit: number): void {
+  try {
+    localStorage.setItem(VERSION_LIMIT_KEY, String(Math.min(Math.max(limit, 1), 20)));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadVersions(): ResumeVersion[] {
+  try {
+    const saved = localStorage.getItem(VERSIONS_STORAGE_KEY);
+    if (!saved) return [];
+    return JSON.parse(saved) as ResumeVersion[];
+  } catch {
+    return [];
+  }
+}
+
+export function saveVersion(version: ResumeVersion): void {
+  try {
+    const limit = getVersionLimit();
+    const versions = loadVersions();
+    // Remove duplicates with same timestamp (within 1s)
+    const filtered = versions.filter((v) => Math.abs(v.timestamp - version.timestamp) > 1000);
+    const newVersions = [version, ...filtered].slice(0, limit);
+    localStorage.setItem(VERSIONS_STORAGE_KEY, JSON.stringify(newVersions));
+  } catch {
+    // ignore
+  }
+}
+
+export function deleteVersion(id: string): void {
+  try {
+    const versions = loadVersions().filter((v) => v.id !== id);
+    localStorage.setItem(VERSIONS_STORAGE_KEY, JSON.stringify(versions));
+  } catch {
+    // ignore
+  }
+}
+
+export function clearAllVersions(): void {
+  try {
+    localStorage.removeItem(VERSIONS_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 // localStorage persistence
 const STORAGE_KEY = "resume-workshop-data";
 

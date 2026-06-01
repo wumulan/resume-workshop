@@ -16,6 +16,9 @@ import {
   TEMPLATE_LABELS,
   saveToLocalStorage,
   loadFromLocalStorage,
+  ResumeVersion,
+  loadVersions,
+  saveVersion,
 } from "@/types/resume";
 import { BasicInfoForm } from "@/components/resume/BasicInfoForm";
 import { EducationForm } from "@/components/resume/EducationForm";
@@ -24,8 +27,9 @@ import { ProjectForm } from "@/components/resume/ProjectForm";
 import { SkillsForm } from "@/components/resume/SkillsForm";
 import { ResumePreview } from "@/components/resume/ResumePreview";
 import { ModuleSorter } from "@/components/resume/ModuleSorter";
+import { VersionManager } from "@/components/resume/VersionManager";
 
-type TabId = "basicInfo" | "education" | "workExperience" | "projects" | "skills" | "layout";
+type TabId = "basicInfo" | "education" | "workExperience" | "projects" | "skills" | "layout" | "versions";
 
 const TABS: { id: TabId; label: string; section?: ResumeSection }[] = [
   { id: "basicInfo", label: "基本信息", section: "basicInfo" },
@@ -34,6 +38,7 @@ const TABS: { id: TabId; label: string; section?: ResumeSection }[] = [
   { id: "projects", label: "项目经历", section: "projects" },
   { id: "skills", label: "技能特长", section: "skills" },
   { id: "layout", label: "排版设置" },
+  { id: "versions", label: "版本管理" },
 ];
 
 export default function Home() {
@@ -41,6 +46,7 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>("basicInfo");
   const [optimizing, setOptimizing] = useState<ResumeSection | null>(null);
+  const [versions, setVersions] = useState<ResumeVersion[]>([]);
   const previewRef = useRef<HTMLDivElement>(null);
   const resumePaperRef = useRef<HTMLDivElement | null>(null);
 
@@ -48,6 +54,7 @@ export default function Home() {
   useEffect(() => {
     const saved = loadFromLocalStorage();
     if (saved) setData(saved);
+    setVersions(loadVersions());
     setLoaded(true);
   }, []);
 
@@ -136,8 +143,61 @@ export default function Home() {
       console.error("AI 优化失败:", err);
     } finally {
       setOptimizing(null);
+      // Auto-save a version after AI optimization completes
+      setTimeout(() => {
+        setData((currentData) => {
+          const version: ResumeVersion = {
+            id: generateId(),
+            timestamp: Date.now(),
+            label: `${section === "basicInfo" ? "基本信息" : section === "education" ? "教育经历" : section === "workExperience" ? "工作经历" : section === "projects" ? "项目经历" : "技能特长"} AI优化`,
+            data: currentData,
+            source: "ai",
+          };
+          saveVersion(version);
+          setVersions(loadVersions());
+          return currentData;
+        });
+      }, 100);
     }
   }, [data, optimizing]);
+
+  // ==================== Version Management ====================
+
+  const handleSaveVersion = useCallback(() => {
+    const version: ResumeVersion = {
+      id: generateId(),
+      timestamp: Date.now(),
+      label: `${data.basicInfo.name || "未命名简历"} · ${TEMPLATE_LABELS[data.template]}`,
+      data: { ...data },
+      source: "manual",
+    };
+    saveVersion(version);
+    setVersions(loadVersions());
+  }, [data]);
+
+  const handleRollback = useCallback(
+    (versionData: ResumeData) => {
+      // Save current data as a version before rollback
+      const currentVersion: ResumeVersion = {
+        id: generateId(),
+        timestamp: Date.now(),
+        label: `回滚前备份 · ${data.basicInfo.name || "未命名"}`,
+        data: { ...data },
+        source: "auto",
+      };
+      saveVersion(currentVersion);
+
+      // Apply the rollback
+      setData(versionData);
+      saveToLocalStorage(versionData);
+      setVersions(loadVersions());
+    },
+    [data]
+  );
+
+  const handleVersionsChange = useCallback(() => {
+    setVersions(loadVersions());
+  }, []);
 
   // ==================== PDF 导出 ====================
 
@@ -167,10 +227,18 @@ export default function Home() {
       // 使用浏览器原生打印导出，避免 html2canvas 对中文字符间距、flex 布局、头像 DataURL 的兼容问题。
       window.scrollTo(0, 0);
       window.print();
-      window.setTimeout(cleanup, 1000);
+      // 移动端浏览器可能不支持 afterprint 事件，使用更长的兜底清理时间
+      window.setTimeout(cleanup, 2000);
     } catch (err) {
       console.error("PDF导出失败:", err);
-      alert("PDF导出失败，请重试");
+      // 在移动端（特别是iOS WKWebView），window.print() 可能不可用
+      // 提供 fallback：提示用户使用浏览器的分享功能或保存为PDF
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      if (isMobile) {
+        alert("请使用浏览器的「分享」→「打印」或「创建PDF」功能导出简历。部分浏览器可能需要先将页面切换到桌面版。");
+      } else {
+        alert("PDF导出失败，请重试");
+      }
     }
   }, []);
   // ==================== BasicInfo handlers ====================
@@ -295,13 +363,13 @@ export default function Home() {
     <div className="min-h-screen bg-[#FAFAF8]">
       {/* Top bar */}
       <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-[#E8E6E1]">
-        <div className="max-w-[1440px] mx-auto px-6 h-14 flex items-center justify-between">
+        <div className="max-w-[1440px] mx-auto px-4 md:px-6 h-14 flex items-center justify-between">
           <h1 className="text-[16px] font-bold text-[#1A1A1A] tracking-wide">
             简历工坊
           </h1>
-          <div className="flex items-center gap-3">
-            {/* Template quick switch */}
-            <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2 md:gap-3">
+            {/* Template quick switch - hidden on mobile */}
+            <div className="hidden md:flex items-center gap-1.5">
               <span className="text-[11px] text-[#6B7280]">模板：</span>
               <div className="flex gap-1">
                 {(Object.entries(TEMPLATE_LABELS) as [TemplateType, string][]).map(([type, label]) => (
@@ -319,30 +387,39 @@ export default function Home() {
                 ))}
               </div>
             </div>
-            <div className="w-px h-5 bg-[#E8E6E1]" />
+            <div className="hidden md:block w-px h-5 bg-[#E8E6E1]" />
             <button
               onClick={() => handleOptimize("basicInfo")}
               disabled={!!optimizing}
-              className="h-8 px-4 text-[12px] font-medium rounded-md bg-[#2A6F6F] text-white hover:bg-[#235858] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+              className="h-8 px-3 md:px-4 text-[11px] md:text-[12px] font-medium rounded-md bg-[#2A6F6F] text-white hover:bg-[#235858] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1"
             >
               <span className="text-[10px]">&#10024;</span>
-              {optimizing ? "AI 优化中..." : "AI 一键优化"}
+              <span className="hidden md:inline">{optimizing ? "AI 优化中..." : "AI 一键优化"}</span>
+              <span className="md:hidden">AI</span>
+            </button>
+            <button
+              onClick={handleSaveVersion}
+              className="h-8 px-3 md:px-4 text-[11px] md:text-[12px] font-medium rounded-md bg-white border border-[#2A6F6F] text-[#2A6F6F] hover:bg-[#2A6F6F]/5 transition-colors flex items-center gap-1"
+            >
+              <span className="text-[10px]">&#128190;</span>
+              <span className="hidden md:inline">保存版本</span>
             </button>
             <button
               onClick={handleExportPDF}
-              className="h-8 px-4 text-[12px] font-medium rounded-md bg-[#D4940A] text-white hover:bg-[#B87D08] transition-colors flex items-center gap-1.5"
+              className="h-8 px-3 md:px-4 text-[11px] md:text-[12px] font-medium rounded-md bg-[#D4940A] text-white hover:bg-[#B87D08] transition-colors flex items-center gap-1"
             >
               <span className="text-[10px]">&#8681;</span>
-              导出 PDF
+              <span className="hidden md:inline">导出 PDF</span>
+              <span className="md:hidden">PDF</span>
             </button>
           </div>
         </div>
       </header>
 
       {/* Main content */}
-      <div className="max-w-[1440px] mx-auto px-6 py-5 flex gap-6" style={{ minHeight: "calc(100vh - 56px)" }}>
+      <div className="max-w-[1440px] mx-auto px-4 md:px-6 py-4 md:py-5 flex flex-col md:flex-row gap-4 md:gap-6" style={{ minHeight: "calc(100vh - 56px)" }}>
         {/* Left: Editor */}
-        <div className="w-[45%] shrink-0 flex flex-col">
+        <div className="w-full md:w-[45%] shrink-0 flex flex-col">
           {/* Tabs */}
           <div className="flex gap-0.5 mb-4 bg-[#F0EEEA] rounded-lg p-1 overflow-x-auto">
             {TABS.map((tab) => (
@@ -461,12 +538,22 @@ export default function Home() {
                 </div>
               </div>
             )}
+
+            {activeTab === "versions" && (
+              <VersionManager
+                versions={versions}
+                currentData={data}
+                onSaveVersion={handleSaveVersion}
+                onRollback={handleRollback}
+                onVersionsChange={handleVersionsChange}
+              />
+            )}
           </div>
         </div>
 
         {/* Right: Preview */}
-        <div className="w-[55%] flex flex-col" ref={previewRef}>
-          <div className="sticky top-[72px]">
+        <div className="w-full md:w-[55%] flex flex-col" ref={previewRef}>
+          <div className="md:sticky md:top-[72px]">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-[13px] font-semibold text-[#1A1A1A]">实时预览</h2>
               <span className="text-[11px] text-[#9CA3AF]">
@@ -474,8 +561,18 @@ export default function Home() {
               </span>
             </div>
             <div id="resume-print-area" className="overflow-auto rounded-lg" style={{ maxHeight: "calc(100vh - 120px)" }}>
-              <div id="resume-scale-wrapper" style={{ transform: "scale(0.72)", transformOrigin: "top left", width: "138.9%" }}>
+              {/* Desktop: scale(0.72) to fit preview area; Mobile: no scale, scroll horizontally if needed */}
+              <div
+                id="resume-scale-wrapper"
+                className="hidden md:block"
+                style={{ transform: "scale(0.72)", transformOrigin: "top left", width: "138.9%" }}
+              >
                 <ResumePreview data={data} paperRef={resumePaperRef} />
+              </div>
+              <div className="block md:hidden overflow-x-auto">
+                <div style={{ width: 794, minWidth: 794 }}>
+                  <ResumePreview data={data} paperRef={resumePaperRef} />
+                </div>
               </div>
             </div>
           </div>

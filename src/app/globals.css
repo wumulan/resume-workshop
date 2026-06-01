@@ -142,7 +142,15 @@ body {
     margin: 0;
   }
 
-  /* 隐藏 body 中除简历外的所有直接子元素 */
+  /* 强制隐藏所有非简历内容：header、nav、aside、footer、固定定位元素、按钮等 */
+  body.is-printing-resume header,
+  body.is-printing-resume nav,
+  body.is-printing-resume footer,
+  body.is-printing-resume aside,
+  body.is-printing-resume button,
+  body.is-printing-resume .no-print,
+  body.is-printing-resume [class*="sticky"],
+  body.is-printing-resume [class*="fixed"],
   body.is-printing-resume > *:not(#resume-print-root) {
     display: none !important;
   }
@@ -153,6 +161,8 @@ body {
     background: #ffffff !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+    -webkit-text-size-adjust: 100% !important;
+    text-size-adjust: 100% !important;
   }
 
   #resume-print-root {
@@ -166,6 +176,7 @@ body {
     background: #ffffff !important;
     page-break-after: avoid !important;
     page-break-inside: avoid !important;
+    box-sizing: border-box !important;
   }
 
   #resume-print-root .resume-paper {
@@ -174,8 +185,17 @@ body {
     height: 297mm !important;
     max-width: none !important;
     margin: 0 !important;
+    padding: 0 !important;
     box-shadow: none !important;
     border-radius: 0 !important;
     overflow: hidden !important;
+    box-sizing: border-box !important;
+    transform: none !important;
+  }
+
+  /* 移动端打印适配：确保内容不溢出 */
+  #resume-print-root * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }
