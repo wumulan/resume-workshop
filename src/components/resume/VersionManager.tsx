@@ -6,8 +6,10 @@ import { ResumeVersion, ResumeData, deleteVersion, getVersionLimit, setVersionLi
 interface VersionManagerProps {
   versions: ResumeVersion[];
   currentData: ResumeData;
+  previewVersionId: string | null;
   onRollback: (data: ResumeData) => void;
-  onSaveVersion: () => void;
+  onPreview: (data: ResumeData | null, versionId: string | null) => void;
+  onSaveVersion: (note: string) => void;
   onVersionsChange: () => void;
 }
 
@@ -53,10 +55,12 @@ function getSourceColor(source: ResumeVersion["source"]): string {
   }
 }
 
-export function VersionManager({ versions, currentData, onRollback, onSaveVersion, onVersionsChange }: VersionManagerProps) {
+export function VersionManager({ versions, currentData, previewVersionId, onRollback, onPreview, onSaveVersion, onVersionsChange }: VersionManagerProps) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [limit, setLimit] = useState(getVersionLimit());
   const [showLimitEditor, setShowLimitEditor] = useState(false);
+  const [saveNote, setSaveNote] = useState("");
+  const [showSaveDialog, setShowSaveDialog] = useState(false);
 
   const handleDelete = (id: string) => {
     deleteVersion(id);
@@ -68,6 +72,17 @@ export function VersionManager({ versions, currentData, onRollback, onSaveVersio
     setVersionLimit(newLimit);
     setLimit(newLimit);
     setShowLimitEditor(false);
+  };
+
+  const handleSaveClick = () => {
+    setSaveNote("");
+    setShowSaveDialog(true);
+  };
+
+  const handleConfirmSave = () => {
+    onSaveVersion(saveNote.trim());
+    setShowSaveDialog(false);
+    setSaveNote("");
   };
 
   const hasChanges = versions.length > 0 && JSON.stringify(currentData) !== JSON.stringify(versions[0]?.data);
@@ -102,8 +117,13 @@ export function VersionManager({ versions, currentData, onRollback, onSaveVersio
             </button>
           )}
           <button
-            onClick={onSaveVersion}
-            className="h-6 px-2.5 text-[11px] font-medium rounded bg-[#2A6F6F] text-white hover:bg-[#235858] transition-colors"
+            onClick={handleSaveClick}
+            disabled={!hasChanges}
+            className={`h-6 px-2.5 text-[11px] font-medium rounded transition-colors ${
+              hasChanges
+                ? "bg-[#2A6F6F] text-white hover:bg-[#235858]"
+                : "bg-[#E8E6E1] text-[#9CA3AF] cursor-not-allowed"
+            }`}
           >
             {hasChanges ? "保存当前版本" : "已是最新"}
           </button>
@@ -117,74 +137,120 @@ export function VersionManager({ versions, currentData, onRollback, onSaveVersio
         </div>
       ) : (
         <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1">
-          {versions.map((version, index) => (
-            <div
-              key={version.id}
-              className={`group flex items-center gap-2 p-2 rounded-lg border transition-all duration-150 ${
-                index === 0 && !hasChanges
-                  ? "border-[#2A6F6F]/30 bg-[#2A6F6F]/5"
-                  : "border-[#E8E6E1] bg-white hover:border-[#2A6F6F]/30 hover:bg-[#F9F9F7]"
-              }`}
-            >
-              {/* Version info */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1.5 mb-0.5">
-                  <span className={`text-[9px] px-1 py-0.5 rounded font-medium ${getSourceColor(version.source)}`}>
-                    {getSourceLabel(version.source)}
-                  </span>
-                  <span className="text-[10px] text-[#9CA3AF]">{formatTime(version.timestamp)}</span>
-                  {index === 0 && !hasChanges && (
-                    <span className="text-[9px] text-[#2A6F6F] font-medium">当前</span>
+          {versions.map((version, index) => {
+            const isPreviewing = previewVersionId === version.id;
+            const isCurrent = index === 0 && !hasChanges;
+            return (
+              <div
+                key={version.id}
+                onClick={() => onPreview(isPreviewing ? null : version.data, isPreviewing ? null : version.id)}
+                className={`group flex items-center gap-2 p-2 rounded-lg border cursor-pointer transition-all duration-150 ${
+                  isPreviewing
+                    ? "border-[#D4940A]/50 bg-[#D4940A]/5 ring-1 ring-[#D4940A]/20"
+                    : isCurrent
+                      ? "border-[#2A6F6F]/30 bg-[#2A6F6F]/5"
+                      : "border-[#E8E6E1] bg-white hover:border-[#2A6F6F]/30 hover:bg-[#F9F9F7]"
+                }`}
+              >
+                {/* Version info */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 mb-0.5">
+                    <span className={`text-[9px] px-1 py-0.5 rounded font-medium ${getSourceColor(version.source)}`}>
+                      {getSourceLabel(version.source)}
+                    </span>
+                    <span className="text-[10px] text-[#9CA3AF]">{formatTime(version.timestamp)}</span>
+                    {isCurrent && (
+                      <span className="text-[9px] text-[#2A6F6F] font-medium">当前</span>
+                    )}
+                    {isPreviewing && (
+                      <span className="text-[9px] text-[#D4940A] font-medium">预览中</span>
+                    )}
+                  </div>
+                  <div className={`text-[11px] truncate ${isPreviewing ? "text-[#D4940A]" : "text-[#1A1A1A]"}`}>
+                    {version.label || `${version.data.basicInfo.name || "未命名简历"} · ${version.data.template}`}
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+                  {confirmDelete === version.id ? (
+                    <>
+                      <button
+                        onClick={() => handleDelete(version.id)}
+                        className="h-6 px-2 text-[10px] rounded bg-red-50 text-red-600 hover:bg-red-100 transition-colors"
+                      >
+                        确认删除
+                      </button>
+                      <button
+                        onClick={() => setConfirmDelete(null)}
+                        className="h-6 px-2 text-[10px] rounded bg-[#F0EEEA] text-[#6B7280] hover:bg-[#E8E6E1] transition-colors"
+                      >
+                        取消
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => onRollback(version.data)}
+                        className="h-6 px-2 text-[10px] rounded bg-[#2A6F6F]/10 text-[#2A6F6F] hover:bg-[#2A6F6F]/20 transition-colors"
+                      >
+                        恢复
+                      </button>
+                      <button
+                        onClick={() => setConfirmDelete(version.id)}
+                        className="h-6 w-6 flex items-center justify-center text-[10px] rounded text-[#9CA3AF] hover:text-red-500 hover:bg-red-50 transition-colors"
+                        title="删除"
+                      >
+                        &#10005;
+                      </button>
+                    </>
                   )}
                 </div>
-                <div className="text-[11px] text-[#1A1A1A] truncate">
-                  {version.label || `${version.data.basicInfo.name || "未命名简历"} · ${version.data.template}`}
-                </div>
               </div>
+            );
+          })}
+        </div>
+      )}
 
-              {/* Actions */}
-              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                {confirmDelete === version.id ? (
-                  <>
-                    <button
-                      onClick={() => handleDelete(version.id)}
-                      className="h-6 px-2 text-[10px] rounded bg-red-50 text-red-600 hover:bg-red-100 transition-colors"
-                    >
-                      确认删除
-                    </button>
-                    <button
-                      onClick={() => setConfirmDelete(null)}
-                      className="h-6 px-2 text-[10px] rounded bg-[#F0EEEA] text-[#6B7280] hover:bg-[#E8E6E1] transition-colors"
-                    >
-                      取消
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      onClick={() => onRollback(version.data)}
-                      className="h-6 px-2 text-[10px] rounded bg-[#2A6F6F]/10 text-[#2A6F6F] hover:bg-[#2A6F6F]/20 transition-colors"
-                    >
-                      回滚
-                    </button>
-                    <button
-                      onClick={() => setConfirmDelete(version.id)}
-                      className="h-6 w-6 flex items-center justify-center text-[10px] rounded text-[#9CA3AF] hover:text-red-500 hover:bg-red-50 transition-colors"
-                      title="删除"
-                    >
-                      &#10005;
-                    </button>
-                  </>
-                )}
-              </div>
+      {/* Save version dialog */}
+      {showSaveDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={() => setShowSaveDialog(false)}>
+          <div className="bg-white rounded-xl shadow-xl p-5 w-[320px] max-w-[90vw]" onClick={(e) => e.stopPropagation()}>
+            <h4 className="text-[14px] font-semibold text-[#1A1A1A] mb-3">保存版本</h4>
+            <p className="text-[11px] text-[#6B7280] mb-2">为这个版本添加备注，方便日后识别：</p>
+            <input
+              type="text"
+              value={saveNote}
+              onChange={(e) => setSaveNote(e.target.value)}
+              placeholder="例如：投递字节跳动前的最终版"
+              className="w-full h-9 px-3 text-[12px] border border-[#E8E6E1] rounded-lg focus:outline-none focus:border-[#2A6F6F] focus:ring-1 focus:ring-[#2A6F6F]/20 mb-4"
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleConfirmSave();
+                if (e.key === "Escape") setShowSaveDialog(false);
+              }}
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                onClick={() => setShowSaveDialog(false)}
+                className="h-8 px-3 text-[12px] rounded-lg text-[#6B7280] hover:bg-[#F0EEEA] transition-colors"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleConfirmSave}
+                className="h-8 px-3 text-[12px] rounded-lg bg-[#2A6F6F] text-white hover:bg-[#235858] transition-colors"
+              >
+                保存
+              </button>
             </div>
-          ))}
+          </div>
         </div>
       )}
 
       {/* Hint */}
       <p className="text-[10px] text-[#9CA3AF] leading-relaxed">
-        每次手动保存、AI优化后会自动创建版本。回滚操作会将对应版本的数据恢复到编辑区，当前数据也会被保存为一个新版本。
+        点击版本可在右侧预览该版本内容。恢复会将对应版本的数据恢复到编辑区。
       </p>
     </div>
   );

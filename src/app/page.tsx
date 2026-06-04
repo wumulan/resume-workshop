@@ -47,6 +47,8 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<TabId>("basicInfo");
   const [optimizing, setOptimizing] = useState<ResumeSection | null>(null);
   const [versions, setVersions] = useState<ResumeVersion[]>([]);
+  const [previewVersionData, setPreviewVersionData] = useState<ResumeData | null>(null);
+  const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const resumePaperRef = useRef<HTMLDivElement | null>(null);
 
@@ -155,6 +157,9 @@ export default function Home() {
           };
           saveVersion(version);
           setVersions(loadVersions());
+          // Clear preview after AI optimization
+          setPreviewVersionData(null);
+          setPreviewVersionId(null);
           return currentData;
         });
       }, 100);
@@ -163,11 +168,11 @@ export default function Home() {
 
   // ==================== Version Management ====================
 
-  const handleSaveVersion = useCallback(() => {
+  const handleSaveVersion = useCallback((note?: string) => {
     const version: ResumeVersion = {
       id: generateId(),
       timestamp: Date.now(),
-      label: `${data.basicInfo.name || "未命名简历"} · ${TEMPLATE_LABELS[data.template]}`,
+      label: note?.trim() || `${data.basicInfo.name || "未命名简历"} · ${TEMPLATE_LABELS[data.template]}`,
       data: { ...data },
       source: "manual",
     };
@@ -187,9 +192,11 @@ export default function Home() {
       };
       saveVersion(currentVersion);
 
-      // Apply the rollback
+      // Apply the rollback and clear preview
       setData(versionData);
       saveToLocalStorage(versionData);
+      setPreviewVersionData(null);
+      setPreviewVersionId(null);
       setVersions(loadVersions());
     },
     [data]
@@ -197,6 +204,16 @@ export default function Home() {
 
   const handleVersionsChange = useCallback(() => {
     setVersions(loadVersions());
+  }, []);
+
+  const handlePreviewVersion = useCallback((versionData: ResumeData | null, versionId: string | null) => {
+    setPreviewVersionData(versionData);
+    setPreviewVersionId(versionId);
+  }, []);
+
+  const handleExitPreview = useCallback(() => {
+    setPreviewVersionData(null);
+    setPreviewVersionId(null);
   }, []);
 
   // ==================== PDF 导出 ====================
@@ -398,7 +415,7 @@ export default function Home() {
               <span className="md:hidden">AI</span>
             </button>
             <button
-              onClick={handleSaveVersion}
+              onClick={() => handleSaveVersion()}
               className="h-8 px-3 md:px-4 text-[11px] md:text-[12px] font-medium rounded-md bg-white border border-[#2A6F6F] text-[#2A6F6F] hover:bg-[#2A6F6F]/5 transition-colors flex items-center gap-1"
             >
               <span className="text-[10px]">&#128190;</span>
@@ -543,7 +560,9 @@ export default function Home() {
               <VersionManager
                 versions={versions}
                 currentData={data}
+                previewVersionId={previewVersionId}
                 onSaveVersion={handleSaveVersion}
+                onPreview={handlePreviewVersion}
                 onRollback={handleRollback}
                 onVersionsChange={handleVersionsChange}
               />
@@ -555,11 +574,30 @@ export default function Home() {
         <div className="w-full md:w-[55%] flex flex-col" ref={previewRef}>
           <div className="md:sticky md:top-[72px]">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-[13px] font-semibold text-[#1A1A1A]">实时预览</h2>
-              <span className="text-[11px] text-[#9CA3AF]">
-                {TEMPLATE_LABELS[data.template]}模板
-              </span>
+              <h2 className="text-[13px] font-semibold text-[#1A1A1A]">
+                {previewVersionId ? "「版本预览」" : "实时预览"}
+              </h2>
+              <div className="flex items-center gap-2">
+                {previewVersionId && (
+                  <button
+                    onClick={handleExitPreview}
+                    className="text-[11px] text-[#2A6F6F] hover:text-[#1d5555] underline transition-colors"
+                  >
+                    退出预览
+                  </button>
+                )}
+                <span className="text-[11px] text-[#9CA3AF]">
+                  {TEMPLATE_LABELS[(previewVersionData || data).template]}模板
+                </span>
+              </div>
             </div>
+            {previewVersionId && (
+              <div className="mb-2 px-3 py-1.5 rounded-md bg-[#D4940A]/10 border border-[#D4940A]/20">
+                <p className="text-[11px] text-[#D4940A]">
+                  正在预览历史版本，左侧表单区未同步。点击"恢复此版本"可将该版本内容应用到编辑器。
+                </p>
+              </div>
+            )}
             <div id="resume-print-area" className="overflow-auto rounded-lg" style={{ maxHeight: "calc(100vh - 120px)" }}>
               {/* Desktop: scale(0.72) to fit preview area; Mobile: no scale, scroll horizontally if needed */}
               <div
@@ -567,11 +605,11 @@ export default function Home() {
                 className="hidden md:block"
                 style={{ transform: "scale(0.72)", transformOrigin: "top left", width: "138.9%" }}
               >
-                <ResumePreview data={data} paperRef={resumePaperRef} />
+                <ResumePreview data={previewVersionData || data} paperRef={resumePaperRef} />
               </div>
               <div className="block md:hidden overflow-x-auto">
                 <div style={{ width: 794, minWidth: 794 }}>
-                  <ResumePreview data={data} paperRef={resumePaperRef} />
+                  <ResumePreview data={previewVersionData || data} paperRef={resumePaperRef} />
                 </div>
               </div>
             </div>
